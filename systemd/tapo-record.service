@@ -1,0 +1,21 @@
+# Grabación continua como servicio.
+# Instalación (ajustar USUARIO y la ruta del repo):
+#   sudo cp systemd/tapo-record.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now tapo-record
+#   journalctl -u tapo-record -f
+[Unit]
+Description=Grabación continua Tapo C510W (ffmpeg)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=USUARIO
+Environment=TAPO_ENV=/home/USUARIO/.tapo.env
+Environment=REC_DIR=/srv/cams/c510w
+Environment=SEG_SECS=300
+ExecStart=/home/USUARIO/tapo-c510w/scripts/record.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

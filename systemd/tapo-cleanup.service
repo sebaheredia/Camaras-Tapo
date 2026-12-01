@@ -1,0 +1,7 @@
+[Unit]
+Description=Borra grabaciones Tapo de más de 7 días
+
+[Service]
+Type=oneshot
+User=USUARIO
+ExecStart=/home/USUARIO/tapo-c510w/scripts/cleanup.sh /srv/cams/c510w 7

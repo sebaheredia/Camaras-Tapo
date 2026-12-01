@@ -1,0 +1,12 @@
+# Credenciales: nunca al repo
+*.env
+!config/tapo.env.example
+frigate/.env
+
+# Salidas
+capturas/
+*.mp4
+*.jpg
+frigate/config/*.db
+frigate/config/model_cache/
+__pycache__/

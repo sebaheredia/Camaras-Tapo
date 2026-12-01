@@ -1,0 +1,28 @@
+# Frigate para la C510W. PLANTILLA SIN PROBAR: verificá contra la documentación de tu versión.
+# Credenciales en frigate/.env (no versionado):
+#   FRIGATE_RTSP_USER=usuario
+#   FRIGATE_RTSP_PASSWORD=contraseña   <- solo letras y números (go2rtc la inserta en la URL)
+services:
+  frigate:
+    image: ghcr.io/blakeblackshear/frigate:stable
+    container_name: frigate
+    restart: unless-stopped
+    shm_size: "128mb"            # ~7 MB por cámara a 640x360 + logs; sobra para 3
+    devices:
+      - /dev/dri:/dev/dri        # VAAPI / OpenVINO en iGPU Intel; quitar si no hay
+    volumes:
+      - ./config:/config
+      - /srv/frigate:/media/frigate
+      - type: tmpfs
+        target: /tmp/cache
+        tmpfs: { size: 1000000000 }
+    ports:
+      - "8971:8971"              # UI con login (https)
+      - "127.0.0.1:5000:5000"    # API sin autenticación: solo local (script de eventos)
+      - "8554:8554"              # restream RTSP de go2rtc
+    env_file: .env
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2g

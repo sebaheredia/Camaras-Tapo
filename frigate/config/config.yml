@@ -1,0 +1,62 @@
+# Frigate — Tapo C510W. PLANTILLA SIN PROBAR.
+# Valores medidos: stream1 2304x1296 H.264 High, stream2 1280x720 H.264 High, audio G.711 A 8 kHz.
+# La sintaxis de retención (record.*) cambió entre versiones: revisala en la doc de tu versión.
+
+mqtt:
+  enabled: false
+
+go2rtc:
+  streams:
+    c510w:     ["rtsp://{FRIGATE_RTSP_USER}:{FRIGATE_RTSP_PASSWORD}@192.168.100.132:554/stream1"]
+    c510w_sub: ["rtsp://{FRIGATE_RTSP_USER}:{FRIGATE_RTSP_PASSWORD}@192.168.100.132:554/stream2"]
+
+ffmpeg:
+  hwaccel_args: preset-vaapi       # decodificación por iGPU Intel/AMD; quitar si no hay
+
+detectors:
+  ov:
+    type: openvino                 # iGPU Intel; alternativa: type: cpu
+    device: GPU
+
+model:
+  width: 300
+  height: 300
+  input_tensor: nhwc
+  input_pixel_format: bgr
+  path: /openvino-model/ssdlite_mobilenet_v2.xml
+  labelmap_path: /openvino-model/coco_91cl_bkgr.txt
+
+cameras:
+  c510w:
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/c510w
+          input_args: preset-rtsp-restream
+          roles: [record]
+        - path: rtsp://127.0.0.1:8554/c510w_sub
+          input_args: preset-rtsp-restream
+          roles: [detect]
+    detect:
+      width: 640                   # stream2 es 1280x720: Frigate lo reduce a 640x360
+      height: 360
+      fps: 5
+    objects:
+      track: [person, car, dog, cat]
+
+record:
+  enabled: true
+  retain:
+    days: 3
+    mode: motion
+  alerts:
+    retain:
+      days: 30
+  detections:
+    retain:
+      days: 30
+
+snapshots:
+  enabled: true
+  bounding_box: true
+  retain:
+    default: 30
