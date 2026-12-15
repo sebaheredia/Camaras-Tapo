@@ -27,4 +27,4 @@ tapo_view() {
 
 # --name para tapo_view, si hay más de una cámara en la cuenta
 CLOUD_NAME_ARGS=()
-[[ -n "${TAPO_CLOUD_NAME:-}" ]] && CLOUD_NAME_ARGS=(--name "$TAPO_CLOUD_NAME")
+if [[ -n "${TAPO_CLOUD_NAME:-}" ]]; then CLOUD_NAME_ARGS=(--name "$TAPO_CLOUD_NAME"); fi
