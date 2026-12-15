@@ -1,0 +1,27 @@
+services:
+  tapo:
+    build:
+      context: .
+      args:
+        UID: "${TAPO_UID:-1000}"
+    image: tapo-c510w:local
+    init: true
+    restart: unless-stopped
+    environment:
+      TAPO_EMAIL: "${TAPO_EMAIL:?Falta TAPO_EMAIL en .env}"
+      TAPO_CLOUD_NAME: "${TAPO_CLOUD_NAME:-}"
+      TZ: America/Argentina/Cordoba
+    # Solo loopback del servidor: se entra por túnel SSH. No sumarlo a la red "web"
+    # sin autenticación: quien llega a la API de go2rtc ve la cámara.
+    ports:
+      - "127.0.0.1:1984:1984"
+      - "127.0.0.1:8554:8554"
+    volumes:
+      - tapo-session:/home/tapo/.config/tapo-cli
+      - ./capturas:/app/capturas
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  tapo-session:

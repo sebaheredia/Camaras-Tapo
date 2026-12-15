@@ -1,0 +1,22 @@
+# go2rtc dentro del contenedor. Escucha en todas las interfaces del contenedor;
+# docker-compose.yml lo publica solo en 127.0.0.1 del servidor.
+api:
+  listen: ":1984"
+
+rtsp:
+  listen: ":8554"
+
+webrtc:
+  listen: ""   # deshabilitado: por el túnel SSH el video va por MSE
+
+# Único programa que go2rtc puede ejecutar
+exec:
+  allow_paths:
+    - /app/scripts/cloud_stream.sh
+
+# La sesión con la nube se abre solo cuando alguien mira
+streams:
+  c510w_cloud:
+    - exec:/app/scripts/cloud_stream.sh HD
+  c510w_cloud_vga:
+    - exec:/app/scripts/cloud_stream.sh VGA

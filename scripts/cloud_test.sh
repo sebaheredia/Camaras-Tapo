@@ -12,8 +12,19 @@ mkdir -p "$OUT_DIR"
 OUT="$OUT_DIR/cloud_test_$(date +%Y%m%d_%H%M%S).mkv"
 
 echo "Grabando ${SECS}s (resolución pedida: $RES) en $OUT..." >&2
+# timeout devuelve 124 al cumplirse el tiempo: es el final normal, no un error.
+set +e
 timeout "$SECS" "$DIR/cloud_stream.sh" "$RES" \
   | ffmpeg -hide_banner -loglevel warning -f mpegts -i pipe:0 -map 0:v:0 -c copy "$OUT"
+STATUS=("${PIPESTATUS[@]}")
+set -e
+if [[ "${STATUS[0]}" -ne 0 && "${STATUS[0]}" -ne 124 ]]; then
+  echo "Aviso: cloud_stream.sh terminó antes de tiempo (código ${STATUS[0]})" >&2
+fi
+if [[ "${STATUS[1]}" -ne 0 || ! -s "$OUT" ]]; then
+  echo "FALLA: no se grabó video" >&2
+  exit 1
+fi
 
 REAL_SECS=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT")
 MIN_SECS=$(awk -v s="$SECS" 'BEGIN { print s * 0.95 }')

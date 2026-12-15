@@ -1,0 +1,32 @@
+# Acceso a la cámara por Tapo Cloud en un servidor sin pantalla: tapo-view + go2rtc.
+# La imagen incluye tapo-view, que no declara licencia: usala local, no la publiques.
+FROM alexxit/go2rtc:1.9.14 AS go2rtc
+
+FROM python:3.13-slim-bookworm
+ARG TAPO_VIEW_COMMIT=7d69c6a45d9ea29a7f72794ac0bfd850ab422578
+ARG UID=1000
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+
+# tapo-view fijado al mismo commit que scripts/cloud_setup.sh
+RUN git clone --quiet https://github.com/tothi/tapo-view /opt/tapo-view \
+ && git -C /opt/tapo-view checkout --quiet "$TAPO_VIEW_COMMIT" \
+ && python3 -m venv /opt/tapo-view/venv \
+ && /opt/tapo-view/venv/bin/pip install --no-cache-dir --quiet requests
+
+COPY --from=go2rtc /usr/local/bin/go2rtc /usr/local/bin/go2rtc
+
+# La sesión queda en un volumen; el directorio se crea acá para que herede el dueño
+RUN useradd --create-home --uid "$UID" tapo \
+ && install -d -o tapo -g tapo -m 700 /home/tapo/.config /home/tapo/.config/tapo-cli
+
+WORKDIR /app
+COPY --chmod=755 scripts/ /app/scripts/
+COPY --chmod=644 cloud/go2rtc.docker.yaml /app/cloud/go2rtc.yaml
+RUN install -d -o tapo -g tapo /app/capturas
+
+ENV HOME=/home/tapo TAPO_VIEW_DIR=/opt/tapo-view PYTHONUNBUFFERED=1
+USER tapo
+CMD ["go2rtc", "-config", "/app/cloud/go2rtc.yaml"]

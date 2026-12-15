@@ -1,0 +1,5 @@
+.git
+capturas
+*.env
+*.mkv
+cloud/go2rtc.yaml
