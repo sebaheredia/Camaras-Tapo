@@ -1,0 +1,26 @@
+# Va en el servidor: /app/Camaras-Tapo/docker-compose.yml
+services:
+  tapo:
+    image: ghcr.io/sebaheredia/camaras-tapo:${VERSION:-latest}
+    container_name: camaras-tapo
+    init: true
+    restart: always
+    env_file:
+      - .env
+    environment:
+      TZ: America/Argentina/Cordoba
+    # Solo loopback del servidor: se entra por túnel SSH. No está en la red "web" a
+    # propósito: go2rtc no pide contraseña y quien llega a su API ve la cámara.
+    ports:
+      - "127.0.0.1:1984:1984"
+      - "127.0.0.1:8554:8554"
+    volumes:
+      - tapo-session:/home/tapo/.config/tapo-cli   # sesión de la cuenta TP-Link
+      - tapo-capturas:/app/capturas                # grabaciones de cloud_test.sh
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  tapo-session:
+  tapo-capturas:

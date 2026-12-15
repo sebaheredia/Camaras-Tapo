@@ -1,5 +1,5 @@
 # Acceso a la cámara por Tapo Cloud en un servidor sin pantalla: tapo-view + go2rtc.
-# La imagen incluye tapo-view, que no declara licencia: usala local, no la publiques.
+# Incluye tapo-view, que no declara licencia: el paquete en GHCR tiene que quedar privado.
 FROM alexxit/go2rtc:1.9.14 AS go2rtc
 
 FROM python:3.13-slim-bookworm
