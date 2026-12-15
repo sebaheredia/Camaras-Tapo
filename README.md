@@ -116,3 +116,18 @@ con el mismo usuario que hizo `cloud_login.sh`, porque lee su sesión guardada.
 - `~/.tapo.env` solo tiene el email de la cuenta, con permisos 600.
 - `~/.config/tapo-cli/session.json` tiene la sesión autenticada (no la contraseña), permisos 600.
 - No expongas la API ni el RTSP de `go2rtc` (puertos 1984/8554) a Internet.
+
+## Próximo paso: grabación por movimiento, en el server de TerraSense
+
+Falta armar un contenedor que grabe clips solo cuando hay movimiento, como el plan pago de
+Tapo Cloud (Tapo Care), y desplegarlo en `adaip` (servidor de TerraSense), siguiendo el mismo
+patrón `/app/<proyecto>/` + `docker-compose.yml` + red `web` que ya usan `Terrasense` y
+`espectrorradiometro` ahí.
+
+El relay de Tapo Cloud no expone eventos de movimiento del firmware (eso sí existe por
+ONVIF local, pero no llega por este camino). Dos opciones a definir:
+
+- Detectar movimiento uno mismo sobre el stream continuo (por ejemplo con el filtro
+  `select` de ffmpeg, o algo de visión por computadora liviano) y grabar clips alrededor del
+  evento.
+- Resignarse a grabación continua con retención/limpieza, sin "solo cuando hay movimiento".
