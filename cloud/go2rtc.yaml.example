@@ -1,0 +1,16 @@
+# Copiá a cloud/go2rtc.yaml (fuera del repo, ignorado por .gitignore) y poné la ruta
+# absoluta real de cloud_stream.sh en esta máquina.
+# API y RTSP solo en loopback: no expongas estos puertos a Internet.
+
+api:
+  listen: "127.0.0.1:1984"
+
+rtsp:
+  listen: "127.0.0.1:8554"
+
+webrtc:
+  listen: ""   # deshabilitado; revisar contra la doc de la versión instalada
+
+streams:
+  c510w_cloud:
+    - exec:/ruta/absoluta/al/repo/scripts/cloud_stream.sh HD

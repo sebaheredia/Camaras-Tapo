@@ -1,12 +1,12 @@
 # Credenciales: nunca al repo
 *.env
 !config/tapo.env.example
-frigate/.env
 
-# Salidas
+# Config local de go2rtc (tiene la ruta absoluta del repo en esta máquina)
+cloud/go2rtc.yaml
+
+# Salidas de prueba
 capturas/
-*.mp4
-*.jpg
-frigate/config/*.db
-frigate/config/model_cache/
+*.mkv
+
 __pycache__/

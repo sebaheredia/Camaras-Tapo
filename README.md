@@ -1,138 +1,118 @@
 # tapo-c510w
 
-Acceso local a una cámara **TP-Link Tapo C510W** por RTSP/ONVIF: verla, medirla, capturar fotos y clips, grabar en un server propio y, más adelante, detectar eventos sin depender de la nube (Tapo Care).
+Acceso a una cámara **TP-Link Tapo C510W** desde un servidor que **no está en la misma red
+que la cámara**, usando el mismo relay en la nube que usa la app Tapo. Primer paso: ver el
+video. Más adelante: grabación propia y eventos, sin depender de la nube.
 
-| Componente | Estado |
-|---|---|
-| `scripts/` (configuración, diagnóstico, ver, medir, foto, clip) | Probado contra la cámara |
-| `scripts/record.sh` + `systemd/` (grabación continua) | Sin probar |
-| `events/tapo_onvif_events.py` (eventos ONVIF → clips) | Compila; sin probar contra la cámara |
-| `frigate/` (NVR con detección por IA) | Plantilla; sin probar |
+## Por qué por la nube y no por RTSP/ONVIF local
 
-## Cómo está armado
+Este repo arrancó con acceso directo por RTSP/ONVIF (protocolos de red local: solo
+funcionan si el servidor está en la misma LAN que la cámara). El servidor que va a grabar
+esta cámara vive en otra ciudad, sin ningún túnel/VPN armado hacia la red de la cámara, así
+que RTSP/ONVIF no son alcanzables hoy. Mientras no haya un túnel, el acceso es por el relay
+de Tapo Cloud. Si en el futuro se arma una VPN entre ambas redes, RTSP/ONVIF local es más
+liviano y confiable, y se puede retomar.
 
-```
-Tapo C510W ──RTSP :554──▶ stream1 2K / stream2 720p ──▶ VLC, ffplay, ffmpeg, Frigate
-           ──ONVIF :2020─▶ eventos de movimiento     ──▶ events/tapo_onvif_events.py
-           ──protocolo TP-Link──▶ app Tapo y nube (Tapo Care)
-```
-
-## Valores medidos en esta cámara
-
-| Parámetro | `stream1` | `stream2` |
+| Vía | Cuándo | Credencial |
 |---|---|---|
-| Códec | H.264 High | H.264 High |
-| Resolución | 2304×1296 | 1280×720 |
-| `r_frame_rate` (estimado por ffprobe) | 74/3 ≈ 24,7 | 74/3 ≈ 24,7 |
-| Intervalo entre keyframes | ≈ 2 s (1,88 a 2,30 s) | — |
-| Audio | G.711 ley A (`pcm_alaw`), 8 kHz, mono | igual |
-| fps real | pendiente (`scripts/probe.sh`) | — |
-| Bitrate | pendiente (`scripts/probe.sh`) | — |
+| **Tapo Cloud (este repo)** | Servidor en otra red, sin VPN hacia la cámara | Cuenta **TP-Link** (`TAPO_EMAIL`) |
+| RTSP/ONVIF local | Servidor en la misma LAN que la cámara | Cuenta **de la cámara**, distinta de la de TP-Link |
 
-Consecuencias prácticas:
+## Cómo funciona
 
-- El video se puede guardar con `-c:v copy`: no hace falta recodificar y casi no usa CPU.
-- El audio G.711 no entra en MP4 tal cual: los scripts lo convierten a AAC.
-- Con keyframes cada ~2 s, un clip sin recodificar se corta con ~2 s de precisión.
+```
+Tapo C510W ──conexión saliente──▶ nube TP-Link ◀──conexión saliente── tapo-view (este servidor)
+                                       │
+                              negocia un relay (P2P o relayeado)
+                                       ▼
+                              MPEG-TS ──▶ ffplay / stdout ──▶ go2rtc
+```
+
+No hay una URL de stream pública: cada sesión se arma de nuevo contra la nube de TP-Link,
+igual que lo hace la app. Esto lo resuelve [`tapo-view`](https://github.com/tothi/tapo-view)
+(herramienta de terceros, no de TP-Link), que este repo **clona aparte** — no se copia su
+código acá porque no declara licencia.
+
+## Qué está probado y qué no (15/12/2026)
+
+Probado:
+- `tapo-view` inicia sesión con la cuenta TP-Link y `list` encuentra la cámara (hay una sola
+  cámara en la cuenta).
+- El código de doble factor llega como notificación a la app Tapo (por mail solo si ese
+  envío falla).
+
+**Sin probar todavía** (falta correrlo contra la cámara real):
+- Que `play` muestre video de la C510W, y con qué resolución real.
+- Cuánto dura una sesión continua y cuándo vence el token guardado.
+- `go2rtc` con esta fuente, y el uso sostenido desde una red externa.
 
 ## Requisitos
 
-- Linux con `ffmpeg` (incluye `ffprobe` y `ffplay`), `python3`, `nc`, `iproute2`.
-- En la app Tapo: cámara → ⚙ → Configuración avanzada → **Cuenta de la cámara** creada. Es una cuenta local, distinta de la cuenta TP-Link.
-- Puertos de la cámara (fijos): RTSP **554**, ONVIF **2020**.
-
-```bash
-sudo apt install ffmpeg netcat-openbsd
-```
+- Linux con `git`, `python3`, `ffmpeg` (incluye `ffprobe` y `ffplay`).
+- Cuenta de TP-Link (la misma de la app Tapo) con la cámara ya vinculada.
+- Opcional, para restream local: [`go2rtc`](https://github.com/AlexxIT/go2rtc).
 
 ## Puesta en marcha
 
 ```bash
-git clone <este-repo> ~/tapo-c510w && cd ~/tapo-c510w
-chmod +x scripts/*.sh events/*.py
-
-scripts/make_env.sh     # pide IP, usuario y contraseña; crea ~/.tapo.env (600)
-scripts/check.sh        # red -> puertos -> RTSP -> credenciales
-scripts/view.sh         # imagen en vivo (stream2); scripts/view.sh 1 para 2K
+scripts/cloud_setup.sh     # clona tapo-view (fijado a un commit) y le crea el venv
+scripts/cloud_login.sh     # pide email (una vez) + contraseña + MFA; guarda la sesión
+scripts/cloud_view.sh      # video en vivo con ffplay; scripts/cloud_view.sh VGA para baja res
 ```
 
-`make_env.sh` codifica la contraseña para URL (`@` → `%40`, etc.). El archivo queda fuera del repo. Para usar otra ruta: `TAPO_ENV=/ruta/archivo scripts/...`.
+`cloud_login.sh` pide la contraseña por terminal (sin eco) y nunca la guarda. Lo que queda
+guardado es la sesión ya autenticada, en `~/.config/tapo-cli/session.json` (permisos 600).
+El email se guarda en `~/.tapo.env` la primera vez, para no pedirlo de nuevo; para usar otra
+ruta: `TAPO_ENV=/ruta/archivo scripts/...`.
 
 ## Scripts
 
 | Script | Uso | Qué hace |
 |---|---|---|
-| `make_env.sh` | `scripts/make_env.sh` | Genera `~/.tapo.env` con IP, credenciales y URLs RTSP codificadas |
-| `check.sh` | `scripts/check.sh` | Diagnóstico en orden; código de salida ≠ 0 si algo falla |
-| `view.sh` | `scripts/view.sh [1\|2]` | Vista en vivo con ffplay, baja latencia |
-| `probe.sh` | `scripts/probe.sh [segundos]` | Parámetros de los streams, fps real, GOP y bitrate (GB/día) |
-| `snapshot.sh` | `scripts/snapshot.sh [carpeta] [1\|2]` | Una foto JPG |
-| `clip.sh` | `scripts/clip.sh [segundos] [carpeta] [1\|2]` | Clip MP4 (video copy, audio AAC) |
-| `find_tapo.sh` | `scripts/find_tapo.sh MAC [192.168.100]` | IP actual de la cámara a partir de su MAC |
-| `record.sh` | vía systemd | Grabación continua en segmentos de 5 min |
-| `cleanup.sh` | `scripts/cleanup.sh [carpeta] [días]` | Borra grabaciones viejas |
+| `cloud_setup.sh` | `scripts/cloud_setup.sh` | Clona `tapo-view` en `${TAPO_VIEW_DIR:-~/.local/share/tapo-view}`, fijado a un commit probado, y le crea el venv. Se puede correr varias veces |
+| `cloud_login.sh` | `scripts/cloud_login.sh` | Inicia sesión (interactivo: contraseña + MFA) y lista las cámaras de la cuenta |
+| `cloud_view.sh` | `scripts/cloud_view.sh [HD\|VGA]` | Video en vivo con `ffplay` |
+| `cloud_stream.sh` | `scripts/cloud_stream.sh [HD\|VGA]` | MPEG-TS por stdout, para `go2rtc`/`ffmpeg`. No interactivo: si no hay sesión guardada, falla al toque |
+| `cloud_test.sh` | `scripts/cloud_test.sh [segundos=3600] [HD\|VGA]` | Graba un clip de prueba a `capturas/*.mkv` e informa duración real, resolución, códec, tamaño, Mbit/s y GB/día |
 
-## IP de la cámara sin acceso al router
+## Restream local con go2rtc (opcional)
 
-Lo ideal es una reserva DHCP en el router. Sin acceso:
-
-1. Leer la IP y la MAC en la app (cámara → ⚙ → Información del dispositivo). Los routers domésticos suelen renovar la misma IP.
-2. Si cambia: `scripts/find_tapo.sh <MAC>` la encuentra y `scripts/make_env.sh` actualiza la configuración.
-3. La IP estática en la cámara es posible desde la app, pero sin conocer el rango DHCP del router puede chocar con otro equipo. Si se usa: una IP alta y libre, y la misma máscara, puerta de enlace y DNS que asignaba el DHCP.
-
-## Grabación continua (systemd)
-
-Editá `USUARIO` y las rutas en los archivos de `systemd/`:
+Para que otros procesos (ffmpeg, un futuro Frigate, etc.) consuman el video sin abrir una
+sesión nueva contra la nube cada vez:
 
 ```bash
-sudo mkdir -p /srv/cams/c510w && sudo chown "$USER" /srv/cams/c510w
-sudo cp systemd/tapo-*.service systemd/tapo-*.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now tapo-record.service tapo-cleanup.timer
-journalctl -u tapo-record -f
+cp cloud/go2rtc.yaml.example cloud/go2rtc.yaml
+# editar la ruta absoluta de scripts/cloud_stream.sh en cloud/go2rtc.yaml
+go2rtc -config cloud/go2rtc.yaml
 ```
 
-Disco: GB/día = Mbps × 10,8 por cámara en grabación continua. Medilo con `scripts/probe.sh`.
+`cloud/go2rtc.yaml` queda fuera del repo (tiene una ruta absoluta de esta máquina). La API
+(`127.0.0.1:1984`) y el RTSP de salida (`127.0.0.1:8554`) quedan solo en loopback; WebRTC,
+deshabilitado. Para que corra siempre, ver `systemd/go2rtc-tapo.service` — tiene que correr
+con el mismo usuario que hizo `cloud_login.sh`, porque lee su sesión guardada.
 
-## Eventos de la cámara (ONVIF)
+## Límites de este enfoque
 
-`events/tapo_onvif_events.py` usa la detección del propio firmware (igual que Tapo Care) para disparar acciones, sin IA en el server.
-
-```bash
-pip install -r events/requirements.txt
-set -a; source ~/.tapo.env; set +a
-events/tapo_onvif_events.py --mode dump          # 1) ver qué eventos publica el firmware
-events/tapo_onvif_events.py --mode standalone \
-  --name frente --out /srv/cams                  # 2) clip + foto por evento, con pre-roll
-events/tapo_onvif_events.py --mode frigate \
-  --name c510w --frigate-url http://127.0.0.1:5000   # 3) eventos manuales en Frigate
-```
-
-El modo `standalone` mantiene un buffer de segmentos de 4 s y arma cada clip con 5 s de pre-roll y 10 s de post-roll. Por defecto guarda los eventos 30 días.
-
-## Frigate
-
-`frigate/` tiene un `docker-compose.yml` y un `config.yml` de partida, con la resolución real de los streams. Antes de levantarlo:
-
-1. Crear `frigate/.env` con `FRIGATE_RTSP_USER` y `FRIGATE_RTSP_PASSWORD`. go2rtc inserta la contraseña en la URL sin codificar, así que tiene que ser **solo alfanumérica**.
-2. Revisar el bloque `record:` contra la documentación de la versión instalada: la sintaxis de retención cambió entre versiones.
-3. `cd frigate && docker compose up -d`, UI en `https://<server>:8971`.
-
-Consumo estimado para 3 cámaras con iGPU Intel: ~1–1,5 GB de RAM; ~10–20 % de un núcleo en reposo y ~30–50 % con actividad simultánea. Medir con `docker stats frigate` y la página System de Frigate.
+- **No es oficial**: `tapo-view` ingenierizó a la inversa el protocolo de la app. Puede
+  dejar de funcionar sin aviso si TP-Link cambia algo del lado del servidor.
+  - Antes de depender de esto para algo importante, revisar si ese riesgo es aceptable.
+- Los términos de uso de TP-Link pueden no permitir clientes de terceros contra su nube.
+- Solo da video (y audio opcional); no hay eventos de movimiento ni PTZ expuestos por los
+  scripts de este repo (sí existen en `tapo-view`, ver su propio README).
+- **No usar como única grabación de seguridad**: depende de la nube de TP-Link y de un
+  protocolo no soportado oficialmente.
 
 ## Problemas conocidos
 
-| Síntoma | Causa | Solución |
-|---|---|---|
-| VLC: «incapaz de abrir el MRL» con `%40` en la contraseña | VLC no decodifica bien credenciales codificadas | Usar `scripts/view.sh`; o abrir la URL sin credenciales y escribir la contraseña en la ventana de VLC; o usar una contraseña alfanumérica |
-| `404 Not Found` | Ruta mal escrita | Es `/stream1` o `/stream2` |
-| `401 Unauthorized` sin credenciales | Normal: confirma que RTSP funciona | — |
-| `401 Unauthorized` con credenciales | Usuario o contraseña no coinciden con la cuenta de cámara | Rehacer la cuenta en la app y `scripts/make_env.sh` |
-| Imagen con bloques grises | Pérdida de paquetes por UDP | Los scripts ya fuerzan `-rtsp_transport tcp` |
-| Se corta con varios clientes | La cámara acepta pocas conexiones simultáneas | Usar el restream de go2rtc (puerto 8554) |
-| `1,N/A` al medir keyframes | Primer cuadro sin timestamp | Normal en RTSP |
+| Síntoma | Causa |
+|---|---|
+| `account lookup failed: Parameter doesn't exist` | `TAPO_EMAIL` incorrecto o quedó el de ejemplo |
+| No llega el mail con el código | El código va como notificación a la app Tapo, no por mail |
+| `ffplay is not installed` | Falta instalar `ffmpeg` |
+| El stream deja de abrir después de haber funcionado | Posible token vencido: correr `scripts/cloud_login.sh` de nuevo |
 
 ## Seguridad
 
-- `~/.tapo.env` tiene la contraseña en claro, con permisos 600. Está excluido del repo por `.gitignore`.
-- No expongas los puertos 554/2020 de la cámara ni el 5000 de Frigate a Internet.
+- `~/.tapo.env` solo tiene el email de la cuenta, con permisos 600.
+- `~/.config/tapo-cli/session.json` tiene la sesión autenticada (no la contraseña), permisos 600.
+- No expongas la API ni el RTSP de `go2rtc` (puertos 1984/8554) a Internet.

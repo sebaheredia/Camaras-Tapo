@@ -1,0 +1,21 @@
+# Restream del relay de Tapo Cloud via go2rtc, para servir RTSP local (127.0.0.1:8554)
+# a otros procesos (ffmpeg, Frigate, etc.) sin abrir sesiones nuevas contra la nube cada vez.
+# Instalación (ajustar USUARIO y rutas):
+#   sudo cp systemd/go2rtc-tapo.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now go2rtc-tapo
+#   journalctl -u go2rtc-tapo -f
+[Unit]
+Description=go2rtc restream del relay de Tapo Cloud (c510w)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=USUARIO
+WorkingDirectory=/home/USUARIO/Camaras-Tapo
+Environment=TAPO_ENV=/home/USUARIO/.tapo.env
+ExecStart=/usr/local/bin/go2rtc -config /home/USUARIO/Camaras-Tapo/cloud/go2rtc.yaml
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
