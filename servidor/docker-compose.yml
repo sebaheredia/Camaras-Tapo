@@ -21,6 +21,25 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # Avisa por Telegram si una cámara pierde la conexión
+  vigia:
+    image: ghcr.io/sebaheredia/camaras-tapo:${VERSION:-latest}
+    container_name: camaras-vigia
+    init: true
+    restart: always
+    command: ["/opt/tapo-view/venv/bin/python3", "/app/scripts/vigilar_conexion.py"]
+    env_file:
+      - .env
+    environment:
+      TZ: America/Argentina/Cordoba
+    volumes:
+      - tapo-session:/home/tapo/.config/tapo-cli:ro   # usa la sesión, no la modifica
+      - vigia-estado:/app/estado                      # qué cámaras están caídas y avisos pendientes
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
 volumes:
   tapo-session:
   tapo-capturas:
+  vigia-estado:

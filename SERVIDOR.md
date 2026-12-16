@@ -7,7 +7,7 @@ Mismo esquema que TerraSense: el CI construye la imagen y la publica en
 /app/Camaras-Tapo/
   docker-compose.yml   ← servidor/docker-compose.yml de este repo
   deploy.sh            ← servidor/deploy.sh de este repo
-  .env                 ← TAPO_EMAIL (no versionar)
+  .env                 ← TAPO_EMAIL y los datos de Telegram (no versionar)
 ```
 
 ## 1. Publicar una versión (en la PC)
@@ -55,6 +55,28 @@ ssh -N -L 1984:127.0.0.1:1984 adaip
 - VGA: http://localhost:1984/stream.html?src=c510w_cloud_vga&mode=mse
 
 Dentro del servidor, para otros procesos: `rtsp://127.0.0.1:8554/c510w_cloud`
+
+## Aviso de cámara sin conexión
+
+El contenedor `camaras-vigia` consulta cada 2 minutos a todas las cámaras de la cuenta y avisa por
+Telegram tras 3 consultas sin respuesta, y otra vez cuando vuelven. En el `.env`:
+
+```
+TELEGRAM_BOT_TOKEN=...        # lo da @BotFather
+TELEGRAM_CHAT_ID=...          # lo muestra --chat
+# Opcionales
+VIGIA_INTERVALO=120
+VIGIA_FALLAS=3
+VIGIA_LATIDO_URL=https://hc-ping.com/...   # Healthchecks.io: avisa si se cae el servidor
+```
+
+Después de cambiar el `.env`, repetir el `./deploy.sh`.
+
+```bash
+docker compose exec vigia /opt/tapo-view/venv/bin/python3 scripts/vigilar_conexion.py --chat
+docker compose exec vigia /opt/tapo-view/venv/bin/python3 scripts/vigilar_conexion.py --probar
+docker compose logs --tail 50 vigia
+```
 
 ## Medir estabilidad
 
