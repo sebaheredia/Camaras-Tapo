@@ -24,9 +24,14 @@ RUN useradd --create-home --uid "$UID" tapo \
 
 WORKDIR /app
 COPY --chmod=755 scripts/ /app/scripts/
+# Crear /app/cloud antes: si la crea el COPY, hereda el 644 y el usuario tapo no puede
+# entrar, con lo que go2rtc arranca sin config y sin avisar (moby/buildkit#5943)
+RUN install -d -m 755 /app/cloud
 COPY --chmod=644 cloud/go2rtc.docker.yaml /app/cloud/go2rtc.yaml
 RUN install -d -o tapo -g tapo /app/capturas
 
 ENV HOME=/home/tapo TAPO_VIEW_DIR=/opt/tapo-view PYTHONUNBUFFERED=1
 USER tapo
+# Cortar el build si el usuario que corre go2rtc no puede leer la config o ejecutar el script
+RUN test -r /app/cloud/go2rtc.yaml && test -x /app/scripts/cloud_stream.sh
 CMD ["go2rtc", "-config", "/app/cloud/go2rtc.yaml"]
