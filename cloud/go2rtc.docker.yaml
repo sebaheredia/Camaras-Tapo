@@ -14,9 +14,21 @@ exec:
   allow_paths:
     - /app/scripts/cloud_stream.sh
 
-# La sesión con la nube se abre solo cuando alguien mira
+# La sesión con la nube se abre solo cuando alguien mira.
+# Para sumar una cámara más: una entrada HD y otra VGA acá, con el nombre/alias real de
+# la cámara en la app Tapo como segundo argumento de cloud_stream.sh (hace falta si hay
+# más de una cámara en la cuenta; ver scripts/cloud_stream.sh). No hace falta tocar nada
+# más: vigilar_conexion.py (conexión y respaldo de SD) ya vigila todas las cámaras solo.
 streams:
   c510w_cloud:
     - exec:/app/scripts/cloud_stream.sh HD
   c510w_cloud_vga:
     - exec:/app/scripts/cloud_stream.sh VGA
+  # camara2_cloud:
+  #   - exec:/app/scripts/cloud_stream.sh HD "nombre real en la app Tapo"
+  # camara2_cloud_vga:
+  #   - exec:/app/scripts/cloud_stream.sh VGA "nombre real en la app Tapo"
+  # camara3_cloud:
+  #   - exec:/app/scripts/cloud_stream.sh HD "nombre real en la app Tapo"
+  # camara3_cloud_vga:
+  #   - exec:/app/scripts/cloud_stream.sh VGA "nombre real en la app Tapo"

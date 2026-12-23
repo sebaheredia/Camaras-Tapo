@@ -6,6 +6,8 @@ TAPO_VIEW_DIR="${TAPO_VIEW_DIR:-$HOME/.local/share/tapo-view}"
 TAPO_VIEW_PYTHON="$TAPO_VIEW_DIR/venv/bin/python3"
 TAPO_VIEW_SCRIPT="$TAPO_VIEW_DIR/tapo_view.py"
 TAPO_SESSION="$HOME/.config/tapo-cli/session.json"
+TOPO_DIR="${TOPO_DIR:-$HOME/.local/share/topo}"
+export TAPO_VIEW_DIR TOPO_DIR
 
 TAPO_ENV="${TAPO_ENV:-$HOME/.tapo.env}"
 if [[ -r "$TAPO_ENV" ]]; then

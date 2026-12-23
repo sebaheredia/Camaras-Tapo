@@ -21,7 +21,7 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # Avisa por Telegram si una cámara pierde la conexión
+  # Avisa por Telegram si una cámara pierde la conexión, y respalda los clips nuevos de la SD
   vigia:
     image: ghcr.io/sebaheredia/camaras-tapo:${VERSION:-latest}
     container_name: camaras-vigia
@@ -34,7 +34,12 @@ services:
       TZ: America/Argentina/Cordoba
     volumes:
       - tapo-session:/home/tapo/.config/tapo-cli:ro   # usa la sesión, no la modifica
-      - vigia-estado:/app/estado                      # qué cámaras están caídas y avisos pendientes
+      - vigia-estado:/app/estado                      # cámaras caídas, avisos pendientes, respaldo
+      # Carpeta real en el servidor (no un volumen Docker): se ve y se copia con ls/scp/rsync
+      # comunes, sin pasar por docker exec/cp. Mismo UID (1000) que el usuario del servidor,
+      # así que no hacen falta permisos especiales. Crearla antes del primer deploy: ver
+      # SERVIDOR.md "Preparar el servidor".
+      - ./respaldo_sdcard:/app/respaldo_sdcard
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
