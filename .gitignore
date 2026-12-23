@@ -10,3 +10,7 @@ capturas/
 *.mkv
 
 __pycache__/
+
+# Datos del servidor (clips de la SD y grabaciones en vivo)
+respaldo_sdcard/
+grabaciones_vivo/

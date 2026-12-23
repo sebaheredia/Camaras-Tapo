@@ -7,6 +7,15 @@ se desconecta, y respaldo automático al servidor de los clips que la cámara gr
 
 ## Novedades
 
+- **2026-12-23** — **App web** en `terrasensehub.com/camaras/`, solo para vos (detrás del
+  login de TerraSense): en vivo, grabaciones de la SD y de lo mirado en vivo, y pensada para
+  el celular (se puede agregar a la pantalla de inicio). **Mientras mirás en vivo, se graba**
+  — ver [App web, en SERVIDOR.md](SERVIDOR.md#app-web-en-vivo-y-grabaciones-terrasensehubcomcamaras).
+  La vigilancia de conexión pasa a cada 30 s (aviso tras 3 fallas seguidas) y la revisión de
+  la SD a cada 15 s, en hilos separados: una descarga larga ya no frena ninguna de las dos, y
+  un clip que se está bajando no se vuelve a pedir aunque la revisión siguiente lo vea.
+  Y los contenedores pasan a ser dos, como las demás apps: **backend** (go2rtc + vigilancia
+  y respaldo + API) y **frontend** (la página).
 - **2026-12-22** (tarde) — El respaldo de SD pasa a revisar cada 10 s (antes 60), y la
   vigilancia de conexión también a 10 s con aviso a los 30 s de cortarse (antes ~6 min).
   `bajar` ahora incluye audio cuando la cámara lo tiene. Y se preparó todo para más
@@ -71,7 +80,9 @@ en vivo.
 ## Dónde corre esto
 
 **En producción:** en Docker, en `adaip` (servidor de TerraSense) — ver [SERVIDOR.md](SERVIDOR.md)
-para desplegar, actualizar o diagnosticar. Dos contenedores: `tapo` (`go2rtc`, sirve el
+para desplegar, actualizar o diagnosticar. Dos contenedores (desde el 23/12): `camaras-backend`
+(`go2rtc`, la vigilancia + respaldo de la SD y la API de la app web) y `camaras-frontend` (la
+página de la app web). Antes eran `tapo` (`go2rtc`, sirve el
 video) y `vigia` (avisa por Telegram si se corta, y respalda los clips nuevos de la SD).
 
 **Para desarrollar o probar sin Docker:** los scripts de `scripts/` sueltos, en cualquier
@@ -127,7 +138,9 @@ ruta: `TAPO_ENV=/ruta/archivo scripts/...`.
 | `cloud_view.sh` | `scripts/cloud_view.sh [HD\|VGA] [cámara]` | Video en vivo con `ffplay` |
 | `cloud_stream.sh` | `scripts/cloud_stream.sh [HD\|VGA] [cámara]` | MPEG-TS por stdout, para `go2rtc`/`ffmpeg`. No interactivo: si no hay sesión guardada, falla al toque |
 | `cloud_test.sh` | `scripts/cloud_test.sh [segundos=3600] [HD\|VGA] [cámara]` | Graba un clip de prueba a `capturas/*.mkv` e informa duración real, resolución, códec, tamaño, Mbit/s y GB/día |
-| `vigilar_conexion.py` | `vigilar_conexion.py` / `--chat` / `--probar` | Avisa por Telegram si una cámara de la cuenta se desconecta y cuando vuelve, y respalda los clips nuevos de la SD (es lo que corre el contenedor `vigia`) |
+| `vigilar_conexion.py` | `vigilar_conexion.py` / `--chat` / `--probar` | Avisa por Telegram si una cámara de la cuenta se desconecta y cuando vuelve, y respalda los clips nuevos de la SD (corre dentro del backend) |
+| `api/app.py` | dentro del backend | API de la app web: en vivo (HLS), grabación mientras se mira, y grabaciones (ver SERVIDOR.md). La página está en `frontend/` |
+| `backend.sh` | `CMD` de la imagen | Arranca go2rtc, `vigilar_conexion.py` y la API en el mismo contenedor; si uno termina, reinicia todo |
 | `sdcard.py` | `sdcard.py estado \| listar [--dias N] \| bajar INICIO FIN` | Todo lo de la tarjeta SD, por la nube (sin LAN). Ver [Tarjeta SD de la cámara](#tarjeta-sd-de-la-cámara) |
 
 `[cámara]` (opcional) es el nombre/alias real de la app Tapo: hace falta en cuanto hay más
@@ -139,7 +152,7 @@ solas (ver [Varias cámaras, en SERVIDOR.md](SERVIDOR.md#varias-cámaras)).
 ## Restream local con go2rtc (manual, fuera de Docker)
 
 Para que otros procesos (ffmpeg, un futuro Frigate, etc.) consuman el video sin abrir una
-sesión nueva contra la nube cada vez (en producción esto ya lo hace el contenedor `tapo`,
+sesión nueva contra la nube cada vez (en producción esto ya lo hace el contenedor `camaras-backend`,
 ver SERVIDOR.md):
 
 ```bash
@@ -206,8 +219,10 @@ cámara en particular.
 ### Respaldo automático de clips nuevos
 
 `vigilar_conexion.py` (el mismo proceso que avisa por Telegram) ahora además revisa la SD de
-cada cámara cada `RESPALDO_INTERVALO` (**10 s por defecto**) y baja los clips que todavía no
-tenga, con la misma lógica de `sdcard.py bajar` (video + audio si se puede). Es rápido a
+cada cámara cada `RESPALDO_INTERVALO` (**15 s por defecto**) y baja los clips que todavía no
+tenga, con la misma lógica de `sdcard.py bajar` (video + audio si se puede). Revisar y bajar
+van en hilos separados (y aparte de la vigilancia de conexión): un clip en cola o bajándose
+queda anotado, y si la revisión siguiente lo vuelve a ver no se pide de nuevo. Es rápido a
 propósito: la idea es que si alguien entra y después corta o rompe la cámara, el clip ya
 esté a salvo en el servidor antes de que eso pase. El límite real no es este intervalo, sino
 que la cámara recién lista un clip una vez que termina de grabarlo (hasta 3 min si el
@@ -215,7 +230,7 @@ movimiento sigue — ver los clips del 21/12 en el ejemplo de arriba); bajar el 
 allá de eso no acelera nada — por decisión explícita, el sistema se queda con ese límite de
 hasta 3 min en vez de grabar el video en vivo aparte para evitarlo.
 
-La vigilancia de conexión (`VIGIA_INTERVALO`, también 10 s por defecto) y este respaldo
+La vigilancia de conexión (`VIGIA_INTERVALO`, 30 s por defecto, aviso tras 3 fallas seguidas) y este respaldo
 corren para **todas las cámaras de la cuenta**, solas: agregar una segunda o tercera cámara
 en la app Tapo alcanza, no hace falta tocar este script. Consultar tan seguido multiplica
 los pedidos a la nube de Tapo, más todavía con varias cámaras — es una API no oficial, así
@@ -231,7 +246,7 @@ tardar bastante (cada clip tarda en bajar más o menos lo mismo que dura). El pr
 fue el último clip respaldado, por cámara) queda en el mismo archivo de estado que ya usa
 el aviso de Telegram.
 
-Los problemas de respaldo solo quedan en el log del contenedor (`docker compose logs vigia`),
+Los problemas de respaldo solo quedan en el log del contenedor (`docker compose logs backend`),
 no mandan Telegram — es un best-effort, no la vigilancia de conexión. Detalle de variables y
 volumen: [SERVIDOR.md](SERVIDOR.md#tarjeta-sd-de-la-cámara-estado-listado-y-respaldo).
 

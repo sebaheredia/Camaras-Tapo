@@ -3,3 +3,6 @@ capturas
 *.env
 *.mkv
 cloud/go2rtc.yaml
+respaldo_sdcard
+grabaciones_vivo
+frontend

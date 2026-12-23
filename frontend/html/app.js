@@ -1,0 +1,229 @@
+// App de cámaras: en vivo (HLS de go2rtc, a través de web/app.py) y grabaciones.
+"use strict";
+
+const $ = (s) => document.querySelector(s);
+const guardado = {
+  leer(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  poner(k, v) { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento: no pasa nada */ } },
+};
+// Identifica esta pestaña ante el servidor, para saber cuándo deja de mirar
+const CLIENTE = Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+async function api(ruta, opciones) {
+  const r = await fetch(ruta, opciones);
+  if (r.status === 401) { location.reload(); throw new Error("sin sesión"); }  // Caddy manda al login
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+// ───────────────────────────── pestañas
+function mostrar(tab) {
+  const vivo = tab === "vivo";
+  $("#tab-vivo").setAttribute("aria-selected", vivo);
+  $("#tab-grab").setAttribute("aria-selected", !vivo);
+  $("#vivo").hidden = !vivo;
+  $("#grab").hidden = vivo;
+  guardado.poner("tab", tab);
+  if (vivo) arrancarVivo(); else { pararVivo(); cargarDias(); }
+}
+$("#tab-vivo").onclick = () => mostrar("vivo");
+$("#tab-grab").onclick = () => mostrar("grab");
+
+// ───────────────────────────── en vivo
+const video = $("#video-vivo");
+let camaras = [];
+let camara = guardado.leer("camara", "");
+// En el celular arranca en baja calidad (menos datos, arranca más rápido)
+let calidad = guardado.leer("calidad", matchMedia("(max-width: 700px)").matches ? "VGA" : "HD");
+let hls = null, streamActual = null, latidoTimer = null;
+let reproduciendo = false;   // true solo con imagen en pantalla: recién ahí se graba
+
+function estado(texto) { $("#estado-vivo").textContent = texto || ""; $("#estado-vivo").hidden = !texto; }
+
+async function cargarCamaras() {
+  try {
+    camaras = await api("api/camaras");
+  } catch (e) { estado("No se pudo obtener la lista de cámaras: " + e.message); return; }
+  if (!camaras.find((c) => c.id === camara)) camara = camaras[0]?.id || "";
+  const cont = $("#lista-camaras");
+  cont.replaceChildren(...camaras.map((c) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (c.id === camara ? " activo" : "");
+    b.textContent = c.nombre;
+    b.onclick = () => { camara = c.id; guardado.poner("camara", camara); cargarCamaras().then(arrancarVivo); };
+    return b;
+  }));
+  cont.hidden = camaras.length < 2;   // con una sola cámara no hace falta elegir
+  if (!camaras.length) estado("No hay cámaras configuradas en go2rtc.");
+}
+
+function marcarCalidad() {
+  document.querySelectorAll("[data-calidad]").forEach((b) => {
+    const c = camaras.find((x) => x.id === camara);
+    b.hidden = !c?.calidades[b.dataset.calidad];
+    b.classList.toggle("activo", b.dataset.calidad === calidad);
+  });
+}
+document.querySelectorAll("[data-calidad]").forEach((b) => {
+  b.onclick = () => { calidad = b.dataset.calidad; guardado.poner("calidad", calidad); arrancarVivo(); };
+});
+
+async function arrancarVivo() {
+  if (!camaras.length) await cargarCamaras();
+  const c = camaras.find((x) => x.id === camara);
+  if (!c) return;
+  const stream = c.calidades[calidad] || c.calidades.HD;
+  marcarCalidad();
+  if (stream === streamActual && (hls || video.src)) return;
+  pararVivo();
+  streamActual = stream;
+  estado("Conectando con la cámara…");
+  const url = `go2rtc/stream.m3u8?src=${encodeURIComponent(stream)}`;
+  if (window.Hls && Hls.isSupported()) {
+    hls = new Hls({ liveSyncDurationCount: 2, manifestLoadingMaxRetry: 6, manifestLoadingRetryDelay: 2000 });
+    hls.on(Hls.Events.ERROR, (_e, d) => {
+      if (!d.fatal) return;
+      estado("Se cortó el video. Reintentando…");
+      setTimeout(() => { if (streamActual === stream) { streamActual = null; arrancarVivo(); } }, 3000);
+    });
+    hls.loadSource(url);
+    hls.attachMedia(video);
+  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    video.src = url;     // Safari / iPhone: HLS nativo
+  } else {
+    estado("Este navegador no puede mostrar el video en vivo.");
+    return;
+  }
+  video.play().catch(() => {});
+  latido();
+  latidoTimer = setInterval(latido, 10000);
+}
+
+function pararVivo() {
+  clearInterval(latidoTimer);
+  latidoTimer = null;
+  if (streamActual) {
+    navigator.sendBeacon(`api/vivo/${encodeURIComponent(streamActual)}/fin`, JSON.stringify({ cliente: CLIENTE }));
+  }
+  if (hls) { hls.destroy(); hls = null; }
+  video.removeAttribute("src");
+  video.load();
+  streamActual = null;
+  $("#rec").hidden = true;
+}
+
+// Mientras haya video corriendo, le avisa al servidor que alguien mira: eso mantiene la grabación
+async function latido() {
+  if (!streamActual || !reproduciendo || document.hidden) return;
+  try {
+    const r = await api(`api/vivo/${encodeURIComponent(streamActual)}/latido`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cliente: CLIENTE }),
+    });
+    $("#rec").hidden = !r.grabando;
+  } catch { $("#rec").hidden = true; }
+}
+
+video.addEventListener("playing", () => { reproduciendo = true; estado(""); latido(); });
+video.addEventListener("waiting", () => estado("Cargando…"));
+for (const ev of ["pause", "emptied", "error"]) {
+  video.addEventListener(ev, () => { reproduciendo = false; $("#rec").hidden = true; });
+}
+
+// Al esconder la página (otra app, celular bloqueado) se deja de mirar: corta video y grabación
+document.addEventListener("visibilitychange", () => {
+  if ($("#vivo").hidden) return;
+  if (document.hidden) pararVivo(); else arrancarVivo();
+});
+addEventListener("pagehide", pararVivo);
+
+$("#btn-pantalla").onclick = async () => {
+  const p = $("#pantalla");
+  if (document.fullscreenElement) return document.exitFullscreen();
+  if (p.requestFullscreen) {
+    try { await p.requestFullscreen(); screen.orientation?.lock?.("landscape").catch(() => {}); return; } catch { /* sigue abajo */ }
+  }
+  if (video.webkitEnterFullscreen) return video.webkitEnterFullscreen();   // iPhone
+  p.classList.toggle("completa");
+};
+
+// ───────────────────────────── grabaciones
+let origen = "";
+let dias = [];
+
+const fmtDia = (d) => new Date(d + "T12:00:00").toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" });
+const fmtHora = (ts) => new Date(ts * 1000).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+const fmtDur = (s) => s == null ? "" : s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+
+async function cargarDias() {
+  const sel = $("#sel-dia");
+  try { dias = await api("api/grabaciones"); } catch (e) { $("#lista-grab").innerHTML = `<li class="vacio">${e.message}</li>`; return; }
+  const elegido = sel.value;
+  sel.replaceChildren(...dias.map((d) => {
+    const o = document.createElement("option");
+    o.value = d.dia;
+    o.textContent = `${fmtDia(d.dia)} — ${d.sd + d.vivo}`;
+    return o;
+  }));
+  if (dias.find((d) => d.dia === elegido)) sel.value = elegido;
+  if (!dias.length) { $("#lista-grab").innerHTML = '<li class="vacio">Todavía no hay grabaciones.</li>'; return; }
+  cargarLista();
+  api("api/espacio").then((e) => { $("#espacio").textContent = `Espacio libre en el servidor: ${e.libre_gb} GB de ${e.total_gb} GB`; }).catch(() => {});
+}
+$("#sel-dia").onchange = cargarLista;
+document.querySelectorAll("[data-origen]").forEach((b) => {
+  b.onclick = () => {
+    origen = b.dataset.origen;
+    document.querySelectorAll("[data-origen]").forEach((x) => x.classList.toggle("activo", x === b));
+    cargarLista();
+  };
+});
+
+async function cargarLista() {
+  const dia = $("#sel-dia").value;
+  if (!dia) return;
+  const lista = $("#lista-grab");
+  let items;
+  try { items = await api(`api/grabaciones?dia=${dia}`); } catch (e) { lista.innerHTML = `<li class="vacio">${e.message}</li>`; return; }
+  items = items.filter((i) => !origen || i.origen === origen);
+  if (!items.length) { lista.innerHTML = '<li class="vacio">Nada de este tipo ese día.</li>'; return; }
+  const variasCamaras = new Set(items.map((i) => i.camara)).size > 1;
+  lista.replaceChildren(...items.map((i) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    const izq = document.createElement("div");
+    izq.innerHTML = `<div class="hora"></div><div class="detalle"></div>`;
+    izq.querySelector(".hora").textContent = fmtHora(i.inicio);
+    izq.querySelector(".detalle").textContent = [variasCamaras ? i.camara : "", fmtDur(i.duracion), `${i.mb} MB`].filter(Boolean).join(" · ");
+    const et = document.createElement("span");
+    et.className = "etiqueta" + (i.origen === "vivo" ? " vivo" : "");
+    et.textContent = i.origen === "vivo" ? "En vivo" : "Cámara";
+    b.append(izq, et);
+    b.onclick = () => reproducir(i, b);
+    li.append(b);
+    return li;
+  }));
+}
+
+function reproducir(i, boton) {
+  const ruta = `${i.origen}/${encodeURIComponent(i.camara)}/${encodeURIComponent(i.archivo)}`;
+  const v = $("#video-grab");
+  document.querySelectorAll(".lista button.activo").forEach((x) => x.classList.remove("activo"));
+  boton.classList.add("activo");
+  $("#titulo-grab").textContent = `${i.camara} — ${fmtDia(i.dia)} ${fmtHora(i.inicio)} (preparando…)`;
+  $("#bajar-grab").href = `api/bajar/${ruta}`;
+  $("#reproductor").hidden = false;
+  $("#reproductor").scrollIntoView({ behavior: "smooth", block: "start" });
+  v.src = `api/ver/${ruta}`;
+  v.oncanplay = () => { $("#titulo-grab").textContent = `${i.camara} — ${fmtDia(i.dia)} ${fmtHora(i.inicio)}`; };
+  v.onerror = () => { $("#titulo-grab").textContent = "No se pudo reproducir. Probá con “Bajar original”."; };
+  v.play().catch(() => {});
+}
+$("#cerrar-grab").onclick = () => {
+  const v = $("#video-grab");
+  v.pause(); v.removeAttribute("src"); v.load();
+  $("#reproductor").hidden = true;
+};
+
+// ───────────────────────────── arranque
+mostrar(guardado.leer("tab", "vivo") === "grab" ? "grab" : "vivo");

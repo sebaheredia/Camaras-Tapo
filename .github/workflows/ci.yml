@@ -33,17 +33,31 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Build de prueba del frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: frontend
+          load: true
+          tags: camaras-tapo-frontend:ci
+
       # Sin cuenta ni cámara: solo que los programas arranquen y la config cargue
       - name: Probar la imagen
         run: |
           docker run --rm camaras-tapo:ci /opt/tapo-view/venv/bin/python3 /opt/tapo-view/tapo_view.py --help >/dev/null
           docker run --rm camaras-tapo:ci ffmpeg -version | head -1
-          docker run -d --name prueba -p 127.0.0.1:1984:1984 camaras-tapo:ci
-          for i in $(seq 15); do
-            if curl -fsS http://127.0.0.1:1984/api/streams | grep -q c510w_cloud; then echo "go2rtc OK"; exit 0; fi
+          # El backend arranca sus tres procesos (go2rtc, vigía, API) y el frontend le pasa la API
+          docker network create prueba
+          docker run -d --name backend --network prueba -p 127.0.0.1:1984:1984 camaras-tapo:ci
+          docker run -d --name frontend --network prueba -p 127.0.0.1:8090:8080 camaras-tapo-frontend:ci
+          for i in $(seq 20); do
+            if curl -fsS http://127.0.0.1:1984/api/streams | grep -q c510w_cloud \
+               && curl -fsS http://127.0.0.1:8090/camaras/ | grep -q "<title>" \
+               && curl -fsS http://127.0.0.1:8090/camaras/api/camaras | grep -q c510w_cloud; then
+              echo "backend y frontend OK"; exit 0
+            fi
             sleep 1
           done
-          docker logs prueba
+          docker logs backend; docker logs frontend
           exit 1
 
       - name: Login to GitHub Container Registry
@@ -64,3 +78,13 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/camaras-tapo:latest
             ${{ startsWith(github.ref, 'refs/tags/') && format('ghcr.io/{0}/camaras-tapo:{1}', github.repository_owner, github.ref_name) || '' }}
           cache-from: type=gha
+
+      - name: Build and push del frontend
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v5
+        with:
+          context: frontend
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/camaras-tapo-frontend:latest
+            ${{ startsWith(github.ref, 'refs/tags/') && format('ghcr.io/{0}/camaras-tapo-frontend:{1}', github.repository_owner, github.ref_name) || '' }}

@@ -1,0 +1,102 @@
+:root {
+  --fondo: #0f172a;
+  --panel: #1e293b;
+  --borde: #334155;
+  --texto: #e2e8f0;
+  --tenue: #94a3b8;
+  --acento: #38bdf8;
+  --rojo: #ef4444;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--fondo); color: var(--texto); }
+body {
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Celulares con "notch": que nada quede debajo de la cámara frontal ni de la barra de gestos */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+button, select, a.boton { font: inherit; color: inherit; }
+
+header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 16px; border-bottom: 1px solid var(--borde);
+  position: sticky; top: 0; background: var(--fondo); z-index: 5;
+}
+h1 { font-size: 18px; margin: 0; }
+nav { display: flex; gap: 4px; background: var(--panel); border-radius: 10px; padding: 3px; }
+nav button {
+  border: 0; background: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; min-height: 40px;
+}
+nav button[aria-selected="true"] { background: var(--acento); color: #04263a; font-weight: 600; }
+
+main { max-width: 1100px; margin: 0 auto; padding: 12px 16px 32px; }
+
+.barra { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip, .boton, select {
+  border: 1px solid var(--borde); background: var(--panel); border-radius: 999px;
+  padding: 8px 14px; cursor: pointer; min-height: 40px; text-decoration: none;
+  display: inline-flex; align-items: center;
+}
+select { border-radius: 10px; }
+.chip.activo { border-color: var(--acento); color: var(--acento); font-weight: 600; }
+.chip .punto { width: 8px; height: 8px; border-radius: 50%; background: var(--rojo); margin-left: 6px; }
+
+.pantalla {
+  position: relative; background: #000; border-radius: 12px; overflow: hidden;
+  aspect-ratio: 16 / 9; width: 100%;
+}
+.pantalla video, #reproductor video { width: 100%; height: 100%; display: block; background: #000; }
+.estado {
+  position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+  padding: 16px; color: var(--tenue); pointer-events: none;
+}
+.rec {
+  position: absolute; top: 10px; left: 10px; background: rgba(0, 0, 0, .6); color: var(--rojo);
+  padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  animation: titila 1.6s infinite;
+}
+@keyframes titila { 50% { opacity: .45; } }
+.controles { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; }
+.controles button {
+  width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .55);
+  font-size: 20px; cursor: pointer;
+}
+/* Pantalla completa "a mano" (iPhone no deja poner un div en pantalla completa) */
+.pantalla.completa {
+  position: fixed; inset: 0; z-index: 20; border-radius: 0; aspect-ratio: auto;
+}
+.pantalla.completa video { object-fit: contain; }
+
+.nota { color: var(--tenue); font-size: 13px; margin: 10px 2px; }
+
+#reproductor { background: var(--panel); border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+#reproductor video { aspect-ratio: 16 / 9; height: auto; }
+.reproductor-pie { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; }
+.reproductor-pie span { flex: 1 1 100%; font-weight: 600; }
+
+.lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lista li button {
+  width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  background: var(--panel); border: 1px solid var(--borde); border-radius: 10px;
+  padding: 12px 14px; cursor: pointer; text-align: left; min-height: 52px;
+}
+.lista li button:hover, .lista li button.activo { border-color: var(--acento); }
+.lista .hora { font-weight: 600; font-variant-numeric: tabular-nums; }
+.lista .detalle { color: var(--tenue); font-size: 13px; }
+.etiqueta { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--borde); white-space: nowrap; }
+.etiqueta.vivo { background: rgba(239, 68, 68, .18); color: #fca5a5; }
+.vacio { color: var(--tenue); padding: 24px 4px; text-align: center; }
+
+@media (min-width: 800px) {
+  .reproductor-pie span { flex: 1 1 auto; }
+  .lista { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+}
+/* Celular acostado: que el video use toda la altura disponible */
+@media (orientation: landscape) and (max-height: 500px) {
+  header { position: static; }
+  .pantalla { aspect-ratio: auto; height: calc(100vh - 24px); }
+  .nota { display: none; }
+}

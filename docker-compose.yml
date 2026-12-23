@@ -1,5 +1,8 @@
+# Para probar en la PC: docker compose up --build
+#   app web:  http://localhost:8090/camaras/   (sin login de TerraSense ni CAMARAS_USUARIOS)
+#   go2rtc:   http://localhost:1984
 services:
-  tapo:
+  backend:
     build:
       context: .
       args:
@@ -11,8 +14,6 @@ services:
       TAPO_EMAIL: "${TAPO_EMAIL:?Falta TAPO_EMAIL en .env}"
       TAPO_CLOUD_NAME: "${TAPO_CLOUD_NAME:-}"
       TZ: America/Argentina/Cordoba
-    # Solo loopback del servidor: se entra por túnel SSH. No sumarlo a la red "web"
-    # sin autenticación: quien llega a la API de go2rtc ve la cámara.
     ports:
       - "127.0.0.1:1984:1984"
       - "127.0.0.1:8554:8554"
@@ -20,9 +21,18 @@ services:
       - tapo-session:/home/tapo/.config/tapo-cli
       - ./capturas:/app/capturas
       - ./respaldo_sdcard:/app/respaldo_sdcard
+      - ./grabaciones_vivo:/app/grabaciones_vivo
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+
+  frontend:
+    build: ./frontend
+    image: tapo-frontend:local
+    ports:
+      - "127.0.0.1:8090:8080"
+    depends_on:
+      - backend
 
 volumes:
   tapo-session:

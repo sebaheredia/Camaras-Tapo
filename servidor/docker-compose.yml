@@ -1,50 +1,66 @@
 # Va en el servidor: /app/Camaras-Tapo/docker-compose.yml
+# Dos contenedores, como las demás apps: backend y frontend.
 services:
-  tapo:
+  # go2rtc (video en vivo), vigilar_conexion.py (aviso por Telegram + respaldo de la SD) y la
+  # API de la app web, los tres juntos (scripts/backend.sh). NO está en la red "web": desde
+  # afuera solo se llega a través del frontend, y go2rtc no pide contraseña.
+  backend:
     image: ghcr.io/sebaheredia/camaras-tapo:${VERSION:-latest}
-    container_name: camaras-tapo
+    container_name: camaras-backend
     init: true
     restart: always
     env_file:
       - .env
     environment:
       TZ: America/Argentina/Cordoba
-    # Solo loopback del servidor: se entra por túnel SSH. No está en la red "web" a
-    # propósito: go2rtc no pide contraseña y quien llega a su API ve la cámara.
+      # Nombre de cada cámara = su alias en la app Tapo (la carpeta del respaldo de la SD),
+      # así lo grabado en vivo queda junto a sus clips. Sumar ",camara2_cloud=Nombre" por cámara.
+      CAMARAS_NOMBRES: ${CAMARAS_NOMBRES:-c510w_cloud=Tapo C510W}
+      # Segunda llave además del login de TerraSense: solo estos emails entran a la app web
+      CAMARAS_USUARIOS: ${CAMARAS_USUARIOS:-sebaheredia@gmail.com}
+    # go2rtc solo en el loopback del servidor, para verlo por túnel SSH (ver SERVIDOR.md)
     ports:
       - "127.0.0.1:1984:1984"
       - "127.0.0.1:8554:8554"
     volumes:
       - tapo-session:/home/tapo/.config/tapo-cli   # sesión de la cuenta TP-Link
-      - tapo-capturas:/app/capturas                # grabaciones de cloud_test.sh
+      - vigia-estado:/app/estado                    # cámaras caídas, avisos pendientes, respaldo
+      - tapo-capturas:/app/capturas                 # grabaciones de cloud_test.sh
+      - web-cache:/app/cache_web                    # .mp4 para el navegador (se regeneran)
+      # Carpetas reales en el servidor (no volúmenes Docker): se ven y se copian con
+      # ls/scp/rsync comunes. Mismo UID (1000) que el usuario del servidor. Crearlas antes
+      # del primer deploy: ver SERVIDOR.md "Preparar el servidor".
+      - ./respaldo_sdcard:/app/respaldo_sdcard      # clips de la SD
+      - ./grabaciones_vivo:/app/grabaciones_vivo    # lo grabado mientras se mira en vivo
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # Avisa por Telegram si una cámara pierde la conexión, y respalda los clips nuevos de la SD
-  vigia:
-    image: ghcr.io/sebaheredia/camaras-tapo:${VERSION:-latest}
-    container_name: camaras-vigia
-    init: true
+  # La página de terrasensehub.com/camaras/ (nginx). Le pasa al backend los pedidos de la API
+  # y del video. Es lo único que ve Caddy, y Caddy le pregunta a terrasense-auth antes de
+  # cada pedido (bloque /camaras* del Caddyfile de TerraSense).
+  frontend:
+    image: ghcr.io/sebaheredia/camaras-tapo-frontend:${VERSION:-latest}
+    container_name: camaras-frontend
     restart: always
-    command: ["/opt/tapo-view/venv/bin/python3", "/app/scripts/vigilar_conexion.py"]
-    env_file:
-      - .env
-    environment:
-      TZ: America/Argentina/Cordoba
-    volumes:
-      - tapo-session:/home/tapo/.config/tapo-cli:ro   # usa la sesión, no la modifica
-      - vigia-estado:/app/estado                      # cámaras caídas, avisos pendientes, respaldo
-      # Carpeta real en el servidor (no un volumen Docker): se ve y se copia con ls/scp/rsync
-      # comunes, sin pasar por docker exec/cp. Mismo UID (1000) que el usuario del servidor,
-      # así que no hacen falta permisos especiales. Crearla antes del primer deploy: ver
-      # SERVIDOR.md "Preparar el servidor".
-      - ./respaldo_sdcard:/app/respaldo_sdcard
+    expose:
+      - "8080"
+    networks:
+      - default
+      - web
+    depends_on:
+      - backend
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
 volumes:
+  # Mismos nombres que antes de unificar: se conservan la sesión de Tapo y el estado
   tapo-session:
   tapo-capturas:
   vigia-estado:
+  web-cache:
+
+networks:
+  web:
+    external: true

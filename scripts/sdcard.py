@@ -179,6 +179,7 @@ def bajar_clip(base, device, cloud, token, inicio, fin, destino, progreso=None):
     with tempfile.NamedTemporaryFile(suffix=".ts", delete=False) as tmp:
         ts_path = tmp.name
     audio_path = ts_path + ".g711"
+    parcial = destino + ".parcial"
     try:
         bytes_escritos = cloud.download_recording(base, device, inicio, fin, ts_path, progress=progreso)
 
@@ -199,11 +200,15 @@ def bajar_clip(base, device, cloud, token, inicio, fin, destino, progreso=None):
             cmd += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", f"pcm_{formato}"]
         else:
             cmd += ["-map", "0:v:0", "-c:v", "copy"]
-        subprocess.run(cmd + [destino], check=True)
+        # Se escribe con otro nombre y se renombra al terminar: si el .mkv final existe,
+        # está completo (vigilar_conexion.py y la app web se fían de eso).
+        subprocess.run(cmd + ["-f", "matroska", parcial], check=True)
+        os.replace(parcial, destino)
     finally:
         os.unlink(ts_path)
-        if os.path.exists(audio_path):
-            os.unlink(audio_path)
+        for resto in (audio_path, parcial):
+            if os.path.exists(resto):
+                os.unlink(resto)
     real = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", destino],
         capture_output=True, text=True, check=True,

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Cámaras · TerraSense</title>
+  <meta name="theme-color" content="#0f172a">
+  <!-- Para "Agregar a pantalla de inicio" en el celular: se abre como una app, sin barra del navegador -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cámaras">
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icono-180.png">
+  <link rel="stylesheet" href="estilo.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Cámaras</h1>
+    <nav role="tablist">
+      <button role="tab" id="tab-vivo" aria-selected="true">En vivo</button>
+      <button role="tab" id="tab-grab" aria-selected="false">Grabaciones</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ───────────── En vivo ───────────── -->
+    <section id="vivo">
+      <div class="barra">
+        <div id="lista-camaras" class="chips" aria-label="Cámara"></div>
+        <div class="chips" aria-label="Calidad">
+          <button class="chip" data-calidad="HD">HD</button>
+          <button class="chip" data-calidad="VGA">Baja</button>
+        </div>
+      </div>
+      <div class="pantalla" id="pantalla">
+        <video id="video-vivo" playsinline muted autoplay></video>
+        <div class="estado" id="estado-vivo">Conectando…</div>
+        <div class="rec" id="rec" hidden>● Grabando</div>
+        <div class="controles">
+          <button id="btn-pantalla" title="Pantalla completa">⛶</button>
+        </div>
+      </div>
+      <p class="nota">Mientras mirás en vivo, se graba lo que estás viendo, con sonido (queda en
+        <em>Grabaciones → En vivo</em>); el en vivo se ve sin sonido. La conexión pasa por la nube de Tapo: puede tardar
+        unos segundos en arrancar.</p>
+    </section>
+
+    <!-- ───────────── Grabaciones ───────────── -->
+    <section id="grab" hidden>
+      <div class="barra">
+        <select id="sel-dia" aria-label="Día"></select>
+        <div class="chips" aria-label="Origen">
+          <button class="chip activo" data-origen="">Todas</button>
+          <button class="chip" data-origen="sd">Cámara (SD)</button>
+          <button class="chip" data-origen="vivo">En vivo</button>
+        </div>
+      </div>
+      <div id="reproductor" hidden>
+        <video id="video-grab" controls playsinline></video>
+        <div class="reproductor-pie">
+          <span id="titulo-grab"></span>
+          <a id="bajar-grab" class="boton" download>Bajar original</a>
+          <button id="cerrar-grab" class="boton">Cerrar</button>
+        </div>
+      </div>
+      <ul id="lista-grab" class="lista"></ul>
+      <p class="nota" id="espacio"></p>
+    </section>
+  </main>
+</body>
+</html>
