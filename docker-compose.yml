@@ -19,6 +19,7 @@ services:
     volumes:
       - tapo-session:/home/tapo/.config/tapo-cli
       - ./capturas:/app/capturas
+      - ./respaldo_sdcard:/app/respaldo_sdcard
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }

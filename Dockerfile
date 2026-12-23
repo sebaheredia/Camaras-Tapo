@@ -32,9 +32,10 @@ COPY --chmod=755 scripts/ /app/scripts/
 # entrar, con lo que go2rtc arranca sin config y sin avisar (moby/buildkit#5943)
 RUN install -d -m 755 /app/cloud
 COPY --chmod=644 cloud/go2rtc.docker.yaml /app/cloud/go2rtc.yaml
-RUN install -d -o tapo -g tapo /app/capturas /app/estado
+RUN install -d -o tapo -g tapo /app/capturas /app/estado /app/respaldo_sdcard
 
-ENV HOME=/home/tapo TAPO_VIEW_DIR=/opt/tapo-view TOPO_DIR=/opt/topo PYTHONUNBUFFERED=1
+ENV HOME=/home/tapo TAPO_VIEW_DIR=/opt/tapo-view TOPO_DIR=/opt/topo PYTHONUNBUFFERED=1 \
+    RESPALDO_SDCARD_DIR=/app/respaldo_sdcard
 USER tapo
 # Cortar el build si el usuario que corre go2rtc no puede leer la config o ejecutar el script
 RUN test -r /app/cloud/go2rtc.yaml && test -x /app/scripts/cloud_stream.sh \

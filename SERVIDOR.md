@@ -85,20 +85,39 @@ docker compose exec tapo scripts/cloud_test.sh 60     # 1 minuto
 docker compose exec tapo scripts/cloud_test.sh 3600   # 1 hora
 ```
 
-## Tarjeta SD de la cámara
+## Tarjeta SD de la cámara: estado, listado y respaldo
 
-Prueba de solo lectura: si la cámara reporta una tarjeta SD instalada, y cómo tiene
-configurada su grabación local (en bucle, y el plan continua/movimiento). Ningún comando
-acá cambia nada en la cámara.
+`scripts/sdcard.py` (ver [README.md](README.md#tarjeta-sd-de-la-cámara)):
 
 ```bash
-docker compose exec vigia /opt/tapo-view/venv/bin/python3 scripts/estado_sdcard.py
-docker compose exec vigia /opt/tapo-view/venv/bin/python3 scripts/sdcard_listado.py --dias 30
+docker compose exec vigia /opt/tapo-view/venv/bin/python3 scripts/sdcard.py estado
+docker compose exec vigia /opt/tapo-view/venv/bin/python3 scripts/sdcard.py listar --dias 30
+docker compose exec vigia /opt/tapo-view/venv/bin/python3 scripts/sdcard.py bajar INICIO FIN
 ```
 
-Usa el contenedor `vigia` porque monta la sesión en modo lectura (`:ro`). Las respuestas
-salen crudas (JSON): los nombres de método salen de `pytapo` y de `topo`, no de documentación
-oficial de TP-Link, así que hay que leerlas con cuidado — ver [README.md](README.md#tarjeta-sd-de-la-cámara).
+Usa el contenedor `vigia` porque monta la sesión en modo lectura (`:ro`). `bajar` necesita
+`INICIO`/`FIN` (los `start_time`/`end_time` que imprime `listar`) y guarda en
+`/app/respaldo_sdcard/<cámara>/<inicio-UTC>.mkv` (volumen `sdcard-respaldo`) si no se le pasa
+`--salida`.
+
+**El respaldo automático ya corre solo**, dentro del contenedor `vigia`: cada
+`RESPALDO_INTERVALO` (1800 s por defecto) revisa la SD de cada cámara y baja los clips que
+todavía no tenga. La primera vez que ve una cámara no baja el historial — arranca a
+respaldar desde ese momento. Variables opcionales en el `.env`:
+
+```
+RESPALDO_INTERVALO=1800   # cada cuánto revisa (segundos)
+RESPALDO_DIAS=3           # cuántos días atrás mira en cada revisión
+```
+
+Los problemas de respaldo solo quedan en el log (`docker compose logs vigia`), no mandan
+Telegram — es un respaldo best-effort, no la vigilancia de conexión.
+
+> ⚠️ **Si se corta una descarga a la mitad** (por ejemplo matando el proceso), la cámara
+> puede quedar rechazando pedidos de listado/descarga (`getUserID rejected ... -71101`)
+> durante varios minutos, aunque la vista en vivo y el estado de la SD sigan andando bien.
+> Se resuelve solo con tiempo; no hace falta reiniciar la cámara. Evitar cortar `bajar` a
+> mano — dejarlo terminar o esperar a que falle solo.
 
 ## Problemas
 

@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
-"""Avisa por Telegram cuando una cámara de la cuenta Tapo se queda sin conexión y cuando vuelve.
+"""Avisa por Telegram cuando una cámara de la cuenta Tapo se queda sin conexión y cuando
+vuelve, y de paso respalda al servidor los clips nuevos que la cámara graba en su SD.
 
 Cada VIGIA_INTERVALO segundos le pide la hora a cada cámara por la nube de Tapo. Si una no
 contesta VIGIA_FALLAS veces seguidas, avisa. Vigila solas todas las cámaras de la cuenta.
-Usa la sesión que dejó cloud_login.sh; nunca pide ni guarda la contraseña.
+Cada RESPALDO_INTERVALO segundos (más espaciado) revisa además la tarjeta SD de cada cámara
+y baja los clips que todavía no tenga, a RESPALDO_SDCARD_DIR. La primera vez que ve una
+cámara no baja su historial: arranca a respaldar desde ese momento en adelante. Los
+problemas de respaldo solo quedan en el log (no mandan Telegram). Usa la sesión que dejó
+cloud_login.sh; nunca pide ni guarda la contraseña.
 
-  vigilar_conexion.py            vigila sin parar (así corre en el servidor)
+  vigilar_conexion.py            vigila y respalda sin parar (así corre en el servidor)
   vigilar_conexion.py --chat     muestra el TELEGRAM_CHAT_ID de quien le escribió al bot
   vigilar_conexion.py --probar   consulta las cámaras una vez y manda un mensaje de prueba
 
 Variables: TAPO_EMAIL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, y opcionales VIGIA_INTERVALO (120),
-VIGIA_FALLAS (3), VIGIA_LATIDO_URL (dirección de Healthchecks.io, avisa si se cae el servidor).
+VIGIA_FALLAS (3), VIGIA_LATIDO_URL (dirección de Healthchecks.io, avisa si se cae el servidor),
+RESPALDO_INTERVALO (1800), RESPALDO_DIAS (3, cuántos días atrás mira cada vez).
 """
 import argparse
 import json
 import os
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -22,6 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.environ.get("TAPO_VIEW_DIR", "/opt/tapo-view"))
 import tapo_view as t
+from sdcard import TapoCloud, bajar_clip, ruta_default
 
 requests = t.requests
 INTERVALO = max(30, int(os.environ.get("VIGIA_INTERVALO") or 120))
@@ -31,6 +39,8 @@ LATIDO = os.environ.get("VIGIA_LATIDO_URL") or ""
 BOT = os.environ.get("TELEGRAM_BOT_TOKEN") or ""
 CHAT = os.environ.get("TELEGRAM_CHAT_ID") or ""
 MAX_PENDIENTES = 50
+RESPALDO_INTERVALO = max(300, int(os.environ.get("RESPALDO_INTERVALO") or 1800))
+RESPALDO_DIAS = max(1, int(os.environ.get("RESPALDO_DIAS") or 3))
 
 
 class SinNube(Exception):
@@ -97,7 +107,7 @@ def cargar():
     except (OSError, ValueError):
         e = {}
     return {"camaras": e.get("camaras") or {}, "pendientes": e.get("pendientes") or [],
-            "nube": e.get("nube") or {}}
+            "nube": e.get("nube") or {}, "respaldo": e.get("respaldo") or {}}
 
 
 def guardar(estado):
@@ -207,12 +217,65 @@ def latido():
             log(f"no se pudo mandar el latido ({type(e).__name__})")
 
 
+# ------------------------------------------------------------------ respaldo de la SD
+def respaldar(estado):
+    """Baja a RESPALDO_SDCARD_DIR los clips nuevos de la SD de cada cámara. Solo loguea
+    los problemas (no manda Telegram): es un respaldo best-effort, no la vigilancia."""
+    respaldo = estado["respaldo"]
+    sesion = t.load_session(os.environ.get("TAPO_EMAIL", ""))
+    if not sesion:
+        log("respaldo de SD: no hay sesión guardada")
+        return
+    base, token = sesion["base"], sesion["token"]
+    try:
+        camaras = t.cameras(base, token)
+    except (t.SessionExpired, requests.RequestException, SystemExit) as e:
+        log(f"respaldo de SD: no se pudo consultar a Tapo ({type(e).__name__})")
+        return
+
+    cloud = TapoCloud()
+    cloud.token = token
+    for device in camaras:
+        device_id = str(device.get("deviceId"))
+        alias = device.get("alias") or device.get("deviceName") or device_id
+        previo = respaldo.get(device_id)
+        if previo is None:
+            # Primera vez que se ve esta cámara: no baja el historial, arranca desde ahora.
+            respaldo[device_id] = {"ultimo_fin": int(time.time()), "nombre": alias}
+            log(f"{alias}: primer chequeo de SD, respaldo desde ahora en adelante")
+            continue
+        ultimo_fin = previo["ultimo_fin"]
+        try:
+            dias_info = cloud.recording_dates(base, device, days=RESPALDO_DIAS)
+            clips = []
+            for fecha in dias_info["dates"]:
+                clips += cloud.recordings_for_day(base, device, fecha)["clips"]
+        except RuntimeError as e:
+            log(f"{alias}: no se pudo revisar la SD ({e})")
+            continue
+        nuevos = sorted((c for c in clips if c["start"] > ultimo_fin), key=lambda c: c["start"])
+        if not nuevos:
+            continue
+        log(f"{alias}: {len(nuevos)} clip(s) nuevo(s) en la SD, respaldando...")
+        for clip in nuevos:
+            destino = ruta_default(alias, clip["start"])
+            try:
+                _crudos, tamaño, real = bajar_clip(base, device, cloud, clip["start"], clip["end"], destino)
+            except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
+                log(f"{alias}: no se pudo respaldar el clip de {clip['start_local']} ({e}); sigo en el próximo chequeo")
+                break   # no se adelanta ultimo_fin: el próximo chequeo reintenta este mismo clip
+            log(f"{alias}: respaldado {destino} ({tamaño / 1024 / 1024:.1f} MB, {real}s)")
+            respaldo[device_id] = {"ultimo_fin": clip["end"], "nombre": alias}
+
+
 def vigilar():
     log(f"vigilando cada {INTERVALO} s; avisa tras {FALLAS} consultas sin respuesta")
+    log(f"respaldo de SD cada {RESPALDO_INTERVALO} s, mirando los últimos {RESPALDO_DIAS} días")
     if not (BOT and CHAT):
         log("ATENCIÓN: faltan TELEGRAM_BOT_TOKEN o TELEGRAM_CHAT_ID en el .env; los avisos solo salen acá")
     estado = cargar()
     primera = True
+    proxima_respaldo = time.time()
     while True:
         inicio = time.time()
         try:
@@ -221,6 +284,9 @@ def vigilar():
                 primera = False
                 log("cámaras: " + (", ".join(f"{c['nombre']} ({'sin respuesta' if c['fallas'] else 'conectada'})"
                                              for c in estado["camaras"].values()) or "ninguna"))
+            if inicio >= proxima_respaldo:
+                respaldar(estado)
+                proxima_respaldo = inicio + RESPALDO_INTERVALO
             guardar(estado)
             mandar_pendientes(estado)
             if pudo:

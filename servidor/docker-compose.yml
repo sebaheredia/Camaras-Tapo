@@ -21,7 +21,7 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # Avisa por Telegram si una cámara pierde la conexión
+  # Avisa por Telegram si una cámara pierde la conexión, y respalda los clips nuevos de la SD
   vigia:
     image: ghcr.io/sebaheredia/camaras-tapo:${VERSION:-latest}
     container_name: camaras-vigia
@@ -34,7 +34,8 @@ services:
       TZ: America/Argentina/Cordoba
     volumes:
       - tapo-session:/home/tapo/.config/tapo-cli:ro   # usa la sesión, no la modifica
-      - vigia-estado:/app/estado                      # qué cámaras están caídas y avisos pendientes
+      - vigia-estado:/app/estado                      # cámaras caídas, avisos pendientes, respaldo
+      - sdcard-respaldo:/app/respaldo_sdcard           # clips bajados de la SD de cada cámara
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
@@ -43,3 +44,4 @@ volumes:
   tapo-session:
   tapo-capturas:
   vigia-estado:
+  sdcard-respaldo:
