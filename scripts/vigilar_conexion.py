@@ -4,11 +4,14 @@ vuelve, y de paso respalda al servidor los clips nuevos que la cámara graba en 
 
 Cada VIGIA_INTERVALO segundos le pide la hora a cada cámara por la nube de Tapo. Si una no
 contesta VIGIA_FALLAS veces seguidas, avisa. Vigila solas todas las cámaras de la cuenta.
-Cada RESPALDO_INTERVALO segundos (más espaciado) revisa además la tarjeta SD de cada cámara
-y baja los clips que todavía no tenga, a RESPALDO_SDCARD_DIR. La primera vez que ve una
-cámara no baja su historial: arranca a respaldar desde ese momento en adelante. Los
-problemas de respaldo solo quedan en el log (no mandan Telegram). Usa la sesión que dejó
-cloud_login.sh; nunca pide ni guarda la contraseña.
+Cada RESPALDO_INTERVALO segundos revisa además la tarjeta SD de cada cámara y baja (con
+audio si se puede) los clips que todavía no tenga, a RESPALDO_SDCARD_DIR. Por defecto es
+rápido (60 s): si alguien entra y después corta o rompe la cámara, interesa que el clip ya
+esté a salvo en el servidor antes de que eso pase. El límite real no es este intervalo sino
+que la cámara recién lista un clip una vez que termina de grabarlo (hasta 3 min si el
+movimiento sigue). La primera vez que ve una cámara no baja su historial: arranca a
+respaldar desde ese momento en adelante. Los problemas de respaldo solo quedan en el log (no
+mandan Telegram). Usa la sesión que dejó cloud_login.sh; nunca pide ni guarda la contraseña.
 
   vigilar_conexion.py            vigila y respalda sin parar (así corre en el servidor)
   vigilar_conexion.py --chat     muestra el TELEGRAM_CHAT_ID de quien le escribió al bot
@@ -16,7 +19,7 @@ cloud_login.sh; nunca pide ni guarda la contraseña.
 
 Variables: TAPO_EMAIL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, y opcionales VIGIA_INTERVALO (120),
 VIGIA_FALLAS (3), VIGIA_LATIDO_URL (dirección de Healthchecks.io, avisa si se cae el servidor),
-RESPALDO_INTERVALO (1800), RESPALDO_DIAS (3, cuántos días atrás mira cada vez).
+RESPALDO_INTERVALO (60), RESPALDO_DIAS (3, cuántos días atrás mira cada vez).
 """
 import argparse
 import json
@@ -39,7 +42,7 @@ LATIDO = os.environ.get("VIGIA_LATIDO_URL") or ""
 BOT = os.environ.get("TELEGRAM_BOT_TOKEN") or ""
 CHAT = os.environ.get("TELEGRAM_CHAT_ID") or ""
 MAX_PENDIENTES = 50
-RESPALDO_INTERVALO = max(300, int(os.environ.get("RESPALDO_INTERVALO") or 1800))
+RESPALDO_INTERVALO = max(20, int(os.environ.get("RESPALDO_INTERVALO") or 60))
 RESPALDO_DIAS = max(1, int(os.environ.get("RESPALDO_DIAS") or 3))
 
 
@@ -260,11 +263,12 @@ def respaldar(estado):
         for clip in nuevos:
             destino = ruta_default(alias, clip["start"])
             try:
-                _crudos, tamaño, real = bajar_clip(base, device, cloud, clip["start"], clip["end"], destino)
+                _crudos, tamaño, real, con_audio = bajar_clip(base, device, cloud, token, clip["start"], clip["end"], destino)
             except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
                 log(f"{alias}: no se pudo respaldar el clip de {clip['start_local']} ({e}); sigo en el próximo chequeo")
                 break   # no se adelanta ultimo_fin: el próximo chequeo reintenta este mismo clip
-            log(f"{alias}: respaldado {destino} ({tamaño / 1024 / 1024:.1f} MB, {real}s)")
+            log(f"{alias}: respaldado {destino} ({tamaño / 1024 / 1024:.1f} MB, {real}s"
+                f"{', con audio' if con_audio else ', sin audio'})")
             respaldo[device_id] = {"ultimo_fin": clip["end"], "nombre": alias}
 
 

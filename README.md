@@ -165,12 +165,15 @@ listar, y `download_recording` para bajar (mismo relay que el video en vivo, per
 `streamType: 1` y `"playback"` en vez de `"preview"`, con el rango de horario del clip).
 
 **Confirmado contra la cámara real** (21-22/12): `listar` encontró los 12 clips de
-movimiento del 21/12; `bajar` descargó uno completo — H.264, 2304×1296, 3.8 MB para 28 s
-reales de 27 s pedidos.
+movimiento del 21/12; `bajar` descargó uno completo, con video y audio — H.264 2304×1296 +
+`pcm_alaw` 8000 Hz mono, 4.0 MB para 28 s reales de 27 s pedidos.
 
-**Formato y ubicación:** `.mkv`, solo video copiado sin recodificar (`-c copy`) — el audio
-de esta cámara viaja en un tipo de stream privado que `ffmpeg` no identifica solo, así que
-por ahora el respaldo es sin audio (mismo criterio que `cloud_test.sh`). Se guarda en
+**Formato y ubicación:** `.mkv`, video copiado sin recodificar (`-c copy`). El audio de esta
+cámara viaja en el mismo `.ts` pero en un tipo de stream privado que `ffmpeg` no identifica
+solo: `sdcard.py` lo saca aparte con una extracción de paquetes adaptada de `topo` (MIT), y
+usa `tapo_view.microphone()` para saber el códec real (A-law 8 kHz mono, medido en esta
+cámara). Si no hay micrófono, está mudo, o el códec no se puede determinar, el clip se
+guarda igual pero sin audio — nunca falla el respaldo por eso. Se guarda en
 `respaldo_sdcard/<alias de la cámara>/<inicio en UTC>.mkv` (en producción, dentro del
 volumen `sdcard-respaldo`); `bajar --salida ARCHIVO` permite elegir otra ruta.
 
@@ -190,11 +193,18 @@ cámara en particular.
 ### Respaldo automático de clips nuevos
 
 `vigilar_conexion.py` (el mismo proceso que avisa por Telegram) ahora además revisa la SD de
-cada cámara cada `RESPALDO_INTERVALO` (1800 s por defecto, configurable) y baja los clips que
-todavía no tenga, con la misma lógica de `sdcard.py bajar`. La primera vez que ve una cámara
-**no baja el historial**: arranca a respaldar desde ese momento en adelante, para no disparar
-una descarga masiva sin avisar. El progreso (qué fue el último clip respaldado, por cámara)
-queda en el mismo archivo de estado que ya usa el aviso de Telegram.
+cada cámara cada `RESPALDO_INTERVALO` (**60 s por defecto**) y baja los clips que todavía no
+tenga, con la misma lógica de `sdcard.py bajar` (video + audio si se puede). Es rápido a
+propósito: la idea es que si alguien entra y después corta o rompe la cámara, el clip ya
+esté a salvo en el servidor antes de que eso pase. El límite real no es este intervalo, sino
+que la cámara recién lista un clip una vez que termina de grabarlo (hasta 3 min si el
+movimiento sigue — ver los clips del 21/12 en el ejemplo de arriba); bajar el intervalo más
+allá de eso no acelera nada.
+
+La primera vez que ve una cámara **no baja el historial**: arranca a respaldar desde ese
+momento en adelante, para no disparar una descarga masiva sin avisar. El progreso (qué fue
+el último clip respaldado, por cámara) queda en el mismo archivo de estado que ya usa el
+aviso de Telegram.
 
 Los problemas de respaldo solo quedan en el log del contenedor (`docker compose logs vigia`),
 no mandan Telegram — es un best-effort, no la vigilancia de conexión. Detalle de variables y
@@ -211,7 +221,8 @@ revisar los logs de `vigia` después de desplegar esto para confirmar que respal
   - Antes de depender de esto para algo importante, revisar si ese riesgo es aceptable.
 - Los términos de uso de TP-Link pueden no permitir clientes de terceros contra su nube.
 - Los scripts de acá no exponen PTZ (sí existe en `tapo-view` y en `topo`, ver sus propios
-  README) ni audio en los respaldos de SD (ver [Tarjeta SD de la cámara](#tarjeta-sd-de-la-cámara)).
+  README). El audio del video en vivo tampoco (sí lo bajan los respaldos de SD, ver
+  [Tarjeta SD de la cámara](#tarjeta-sd-de-la-cámara)).
 - **No usar como única copia de seguridad**: depende de la nube de TP-Link y de un
   protocolo no soportado oficialmente — y de que la cámara siga teniendo el clip en su SD
   hasta que el respaldo automático lo baje.

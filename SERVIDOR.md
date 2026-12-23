@@ -101,12 +101,13 @@ Usa el contenedor `vigia` porque monta la sesión en modo lectura (`:ro`). `baja
 `--salida`.
 
 **El respaldo automático ya corre solo**, dentro del contenedor `vigia`: cada
-`RESPALDO_INTERVALO` (1800 s por defecto) revisa la SD de cada cámara y baja los clips que
-todavía no tenga. La primera vez que ve una cámara no baja el historial — arranca a
-respaldar desde ese momento. Variables opcionales en el `.env`:
+`RESPALDO_INTERVALO` (**60 s por defecto**, a propósito — que el clip quede a salvo en el
+servidor lo antes posible) revisa la SD de cada cámara y baja, con audio si se puede, los
+clips que todavía no tenga. La primera vez que ve una cámara no baja el historial — arranca
+a respaldar desde ese momento. Variables opcionales en el `.env`:
 
 ```
-RESPALDO_INTERVALO=1800   # cada cuánto revisa (segundos)
+RESPALDO_INTERVALO=60     # cada cuánto revisa (segundos)
 RESPALDO_DIAS=3           # cuántos días atrás mira en cada revisión
 ```
 

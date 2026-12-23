@@ -13,8 +13,10 @@ Los métodos de "estado" no los documenta TP-Link: salen de pytapo
 (https://github.com/JurajNyiri/pytapo), por el mismo canal que usa vigilar_conexion.py.
 "listar" y "bajar" usan topo (https://github.com/filirnd/topo, MIT, clonado aparte y fijado
 a un commit, igual que tapo-view) porque es el que sí resolvió esto contra la nube.
-Ninguno de los tres cambia nada en la cámara, excepto "bajar", que solo lee (no borra ni
-modifica lo que hay en la tarjeta).
+"bajar" incluye audio si la cámara lo tiene: lo saca del mismo .ts con una extracción
+adaptada de topo, y usa tapo_view.microphone() para saber si es A-law o μ-law (esta cámara
+mide A-law 8 kHz). Ninguno de los tres cambia nada en la cámara, excepto "bajar", que solo
+lee (no borra ni modifica lo que hay en la tarjeta).
 """
 import argparse
 import json
@@ -46,11 +48,11 @@ def conectar(nombre, device_id):
     device = t.choose_camera(devices, nombre, device_id)
     cloud = TapoCloud()
     cloud.token = token
-    return base, device, cloud
+    return base, device, cloud, token
 
 
 def cmd_estado(a):
-    base, device, _cloud = conectar(a.name, a.device_id)
+    base, device, _cloud, _token = conectar(a.name, a.device_id)
     device_id = str(device.get("deviceId"))
     alias = device.get("alias") or device.get("deviceName") or device_id
     print(f"Cámara: {alias} ({device_id})")
@@ -76,7 +78,7 @@ def cmd_estado(a):
 
 
 def cmd_listar(a):
-    base, device, cloud = conectar(a.name, a.device_id)
+    base, device, cloud, _token = conectar(a.name, a.device_id)
     alias = device.get("alias") or device.get("deviceName") or device.get("deviceId")
     print(f"Cámara: {alias} ({device.get('deviceId')})")
 
@@ -111,35 +113,108 @@ def ruta_default(alias, inicio):
     return os.path.join(RESPALDO_DIR, str(alias), f"{marca}.mkv")
 
 
-def bajar_clip(base, device, cloud, inicio, fin, destino, progreso=None):
-    """Baja un clip (inicio/fin epoch) y lo convierte a .mkv en destino.
-    Devuelve (bytes_crudos_recibidos, tamaño_final_bytes, duración_real_seg)."""
+def _extraer_audio_g711(ts_path):
+    """Saca el audio G.711 de un .ts bajado del relay: viaja en un PID con un
+    stream_type privado (0x90) que ffmpeg no identifica solo, en paquetes PES con
+    stream_id de audio (0xC0-0xDF) — adaptado de _extract_mulaw_audio en topo
+    (https://github.com/filirnd/topo, MIT); acá es independiente del códec (A-law o
+    μ-law), que se determina aparte con tapo_view.microphone()."""
+    data = open(ts_path, "rb").read()
+    audio_pids = set()
+    for offset in range(0, len(data) - 187, 188):
+        paquete = data[offset:offset + 188]
+        if paquete[0] != 0x47 or not (paquete[1] & 0x40):
+            continue
+        pid = ((paquete[1] & 0x1F) << 8) | paquete[2]
+        adaptation = (paquete[3] >> 4) & 0x3
+        if not adaptation & 1:
+            continue
+        payload_offset = 4 + (1 + paquete[4] if adaptation & 2 else 0)
+        payload = paquete[payload_offset:]
+        if len(payload) >= 4 and payload[:3] == b"\x00\x00\x01" and 0xC0 <= payload[3] <= 0xDF:
+            audio_pids.add(pid)
+    if not audio_pids:
+        return b""
+
+    audio = bytearray()
+    restante = {}
+    for offset in range(0, len(data) - 187, 188):
+        paquete = data[offset:offset + 188]
+        if paquete[0] != 0x47:
+            continue
+        pid = ((paquete[1] & 0x1F) << 8) | paquete[2]
+        if pid not in audio_pids:
+            continue
+        adaptation = (paquete[3] >> 4) & 0x3
+        if not adaptation & 1:
+            continue
+        payload_offset = 4 + (1 + paquete[4] if adaptation & 2 else 0)
+        if payload_offset >= 188:
+            continue
+        payload = paquete[payload_offset:]
+        if paquete[1] & 0x40:   # empieza un PES nuevo: su header trae el largo
+            restante[pid] = 0
+            if len(payload) < 14 or payload[:3] != b"\x00\x00\x01":
+                continue
+            largo_paquete = int.from_bytes(payload[4:6], "big")
+            largo_header = 9 + payload[8]
+            if largo_paquete <= 0 or largo_header > 6 + largo_paquete:
+                continue
+            restante[pid] = 6 + largo_paquete - largo_header
+            payload = payload[largo_header:]
+        quedan = restante.get(pid, 0)
+        if quedan <= 0:
+            continue
+        toma = min(len(payload), quedan)
+        audio.extend(payload[:toma])
+        restante[pid] = quedan - toma
+    return bytes(audio)
+
+
+def bajar_clip(base, device, cloud, token, inicio, fin, destino, progreso=None):
+    """Baja un clip (inicio/fin epoch) y lo convierte a .mkv en destino, con audio si
+    la cámara lo tiene y se puede determinar su códec. Devuelve (bytes_crudos_recibidos,
+    tamaño_final_bytes, duración_real_seg, con_audio)."""
     os.makedirs(os.path.dirname(destino) or ".", exist_ok=True)
     with tempfile.NamedTemporaryFile(suffix=".ts", delete=False) as tmp:
         ts_path = tmp.name
+    audio_path = ts_path + ".g711"
     try:
         bytes_escritos = cloud.download_recording(base, device, inicio, fin, ts_path, progress=progreso)
-        # -map 0:v:0 (no "0" a secas): el audio de esta cámara viaja en un tipo de stream
-        # privado (0x90) que ffmpeg no puede identificar solo; mapearlo entero corta acá.
-        # Mismo criterio que cloud_test.sh: se prioriza el video, sin audio por ahora.
-        subprocess.run(
-            ["ffmpeg", "-y", "-hide_banner", "-loglevel", "warning",
-             "-f", "mpegts", "-i", ts_path, "-map", "0:v:0", "-c", "copy", destino],
-            check=True,
-        )
+
+        con_audio = False
+        try:
+            formato, frecuencia, canales = t.microphone(base, token, device)
+            crudo = _extraer_audio_g711(ts_path)
+            if crudo:
+                with open(audio_path, "wb") as f:
+                    f.write(crudo)
+                con_audio = True
+        except SystemExit:
+            pass  # sin micrófono, mute, o códec que tapo_view no reconoce: va sin audio
+
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "warning", "-f", "mpegts", "-i", ts_path]
+        if con_audio:
+            cmd += ["-f", formato, "-ar", str(frecuencia), "-ac", str(canales), "-i", audio_path]
+            cmd += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", f"pcm_{formato}"]
+        else:
+            cmd += ["-map", "0:v:0", "-c:v", "copy"]
+        subprocess.run(cmd + [destino], check=True)
     finally:
         os.unlink(ts_path)
+        if os.path.exists(audio_path):
+            os.unlink(audio_path)
     real = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", destino],
         capture_output=True, text=True, check=True,
     ).stdout.strip()
-    return bytes_escritos, os.path.getsize(destino), real
+    return bytes_escritos, os.path.getsize(destino), real, con_audio
 
 
 def cmd_bajar(a):
     if a.fin <= a.inicio:
         raise SystemExit("FIN tiene que ser mayor que INICIO")
-    base, device, cloud = conectar(a.name, a.device_id)
+    base, device, cloud, token = conectar(a.name, a.device_id)
     alias = device.get("alias") or device.get("deviceName") or device.get("deviceId")
     destino = a.salida or ruta_default(alias, a.inicio)
 
@@ -148,10 +223,10 @@ def cmd_bajar(a):
 
     print(f"Bajando clip de {alias} ({a.fin - a.inicio}s pedidos)...")
     try:
-        bytes_crudos, tamaño, real = bajar_clip(base, device, cloud, a.inicio, a.fin, destino, progreso)
+        bytes_crudos, tamaño, real, con_audio = bajar_clip(base, device, cloud, token, a.inicio, a.fin, destino, progreso)
     except (RuntimeError, subprocess.CalledProcessError) as e:
         raise SystemExit(f"No se pudo bajar el clip: {e}")
-    print(f"Recibidos {bytes_crudos / 1024 / 1024:.1f} MB crudos")
+    print(f"Recibidos {bytes_crudos / 1024 / 1024:.1f} MB crudos{' (con audio)' if con_audio else ' (sin audio)'}")
     print(f"Guardado: {destino} ({tamaño / 1024 / 1024:.1f} MB, {real}s reales de {a.fin - a.inicio}s pedidos)")
 
 
