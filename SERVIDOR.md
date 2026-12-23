@@ -140,12 +140,15 @@ scp -r adaip:/app/Camaras-Tapo/respaldo_sdcard/'Tapo C510W' ~/Descargas/
 cámaras de la cuenta** (agregar una cámara en la app Tapo alcanza, no hace falta tocar nada
 acá): cada `RESPALDO_INTERVALO` (**10 s por defecto**, a propósito — que el clip quede a
 salvo en el servidor lo antes posible) revisa la SD de cada cámara y baja, con audio si se
-puede, los clips que todavía no tenga. La primera vez que ve una cámara no baja el
-historial — arranca a respaldar desde ese momento. Variables opcionales en el `.env`:
+puede, los clips que todavía no tenga. La primera vez que ve una cámara **baja todo lo que
+ya tenga grabado** (no arranca vacía), buscando hasta `RESPALDO_DIAS_INICIAL` días atrás —
+después, los chequeos de rutina vuelven a mirar nomás `RESPALDO_DIAS`. Variables opcionales
+en el `.env`:
 
 ```
-RESPALDO_INTERVALO=10     # cada cuánto revisa (segundos)
-RESPALDO_DIAS=3           # cuántos días atrás mira en cada revisión
+RESPALDO_INTERVALO=10        # cada cuánto revisa (segundos)
+RESPALDO_DIAS=3              # cuántos días atrás mira en cada revisión de rutina
+RESPALDO_DIAS_INICIAL=30     # cuántos días atrás busca una sola vez, al ver una cámara nueva
 ```
 
 Los problemas de respaldo solo quedan en el log (`docker compose logs vigia`), no mandan

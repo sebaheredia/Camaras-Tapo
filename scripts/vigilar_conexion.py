@@ -12,10 +12,10 @@ defecto) revisa además la tarjeta SD de cada cámara y baja (con audio si se pu
 clips que todavía no tenga, a RESPALDO_SDCARD_DIR. El límite real para que un clip esté
 disponible no es este intervalo sino que la cámara recién lo lista una vez que termina de
 grabarlo (hasta 3 min si el movimiento sigue) — revisar cada 10 s no lo adelanta, solo evita
-sumarle una espera propia encima. La primera vez que ve una cámara no baja su historial:
-arranca a respaldar desde ese momento en adelante. Los problemas de respaldo solo quedan en
-el log (no mandan Telegram). Usa la sesión que dejó cloud_login.sh; nunca pide ni guarda la
-contraseña.
+sumarle una espera propia encima. La primera vez que ve una cámara, respalda todo lo que ya
+tenga grabado dentro de RESPALDO_DIAS (no solo lo nuevo de ahí en adelante). Los problemas
+de respaldo solo quedan en el log (no mandan Telegram). Usa la sesión que dejó
+cloud_login.sh; nunca pide ni guarda la contraseña.
 
 Revisar cada 10 s multiplica los pedidos a la nube de Tapo (más con varias cámaras): si en
 algún momento empieza a rechazar pedidos seguido (no solo el `-71101` ya conocido de
@@ -27,7 +27,9 @@ algún momento empieza a rechazar pedidos seguido (no solo el `-71101` ya conoci
 
 Variables: TAPO_EMAIL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, y opcionales VIGIA_INTERVALO (10),
 VIGIA_FALLAS (3), VIGIA_LATIDO_URL (dirección de Healthchecks.io, avisa si se cae el servidor),
-RESPALDO_INTERVALO (10), RESPALDO_DIAS (3, cuántos días atrás mira cada vez).
+RESPALDO_INTERVALO (10), RESPALDO_DIAS (3, cuántos días atrás mira en los chequeos de
+rutina), RESPALDO_DIAS_INICIAL (30, cuántos días atrás busca una sola vez, al ver una
+cámara por primera vez).
 """
 import argparse
 import json
@@ -52,6 +54,10 @@ CHAT = os.environ.get("TELEGRAM_CHAT_ID") or ""
 MAX_PENDIENTES = 50
 RESPALDO_INTERVALO = max(5, int(os.environ.get("RESPALDO_INTERVALO") or 10))
 RESPALDO_DIAS = max(1, int(os.environ.get("RESPALDO_DIAS") or 3))
+# Solo para la primera vez que se ve una cámara: cuánto atrás busca para bajar todo lo que
+# ya tenga grabado. Más grande que RESPALDO_DIAS a propósito (30 es el máximo de topo), sin
+# usarlo en cada chequeo de rutina para no multiplicar los pedidos a la nube cada 10 s.
+RESPALDO_DIAS_INICIAL = max(1, min(31, int(os.environ.get("RESPALDO_DIAS_INICIAL") or 30)))
 
 
 class SinNube(Exception):
@@ -250,14 +256,16 @@ def respaldar(estado):
         device_id = str(device.get("deviceId"))
         alias = device.get("alias") or device.get("deviceName") or device_id
         previo = respaldo.get(device_id)
-        if previo is None:
-            # Primera vez que se ve esta cámara: no baja el historial, arranca desde ahora.
-            respaldo[device_id] = {"ultimo_fin": int(time.time()), "nombre": alias}
-            log(f"{alias}: primer chequeo de SD, respaldo desde ahora en adelante")
-            continue
-        ultimo_fin = previo["ultimo_fin"]
+        primera_vez = previo is None
+        if primera_vez:
+            # Cámara nueva: arranca respaldando todo lo que ya tenga grabado, buscando más
+            # atrás que en los chequeos de rutina (RESPALDO_DIAS_INICIAL en vez de RESPALDO_DIAS).
+            respaldo[device_id] = {"ultimo_fin": 0, "nombre": alias}
+            log(f"{alias}: primer chequeo de SD, respaldando lo que tenga de los últimos {RESPALDO_DIAS_INICIAL} días")
+        ultimo_fin = respaldo[device_id]["ultimo_fin"]
+        dias = RESPALDO_DIAS_INICIAL if primera_vez else RESPALDO_DIAS
         try:
-            dias_info = cloud.recording_dates(base, device, days=RESPALDO_DIAS)
+            dias_info = cloud.recording_dates(base, device, days=dias)
             clips = []
             for fecha in dias_info["dates"]:
                 clips += cloud.recordings_for_day(base, device, fecha)["clips"]

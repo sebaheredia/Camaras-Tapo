@@ -222,10 +222,14 @@ los pedidos a la nube de Tapo, más todavía con varias cámaras — es una API 
 que si en algún momento empieza a rechazar pedidos seguido, subir estos intervalos es lo
 primero para probar.
 
-La primera vez que ve una cámara **no baja el historial**: arranca a respaldar desde ese
-momento en adelante, para no disparar una descarga masiva sin avisar. El progreso (qué fue
-el último clip respaldado, por cámara) queda en el mismo archivo de estado que ya usa el
-aviso de Telegram.
+La primera vez que ve una cámara **baja todo lo que ya tenga grabado**, buscando hasta
+`RESPALDO_DIAS_INICIAL` días atrás (30 por defecto, el máximo que acepta `topo`) — así una
+cámara que se suma arranca completa, no vacía. Es solo esa primera vez: los chequeos de
+rutina siguen mirando nomás `RESPALDO_DIAS` (3 por defecto) para no multiplicar los pedidos
+a la nube en cada vuelta. Con varias cámaras con mucho grabado, esa primera pasada puede
+tardar bastante (cada clip tarda en bajar más o menos lo mismo que dura). El progreso (qué
+fue el último clip respaldado, por cámara) queda en el mismo archivo de estado que ya usa
+el aviso de Telegram.
 
 Los problemas de respaldo solo quedan en el log del contenedor (`docker compose logs vigia`),
 no mandan Telegram — es un best-effort, no la vigilancia de conexión. Detalle de variables y
