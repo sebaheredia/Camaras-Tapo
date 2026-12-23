@@ -272,7 +272,10 @@ def respaldar(estado):
         except RuntimeError as e:
             log(f"{alias}: no se pudo revisar la SD ({e})")
             continue
-        nuevos = sorted((c for c in clips if c["start"] > ultimo_fin), key=lambda c: c["start"])
+        # Por el "end" del clip, no el "start": con grabación seguida, un clip puede
+        # empezar justo cuando termina el anterior (mismo segundo) y con "start" quedaba
+        # afuera para siempre en cuanto ultimo_fin avanzaba al clip siguiente.
+        nuevos = sorted((c for c in clips if c["end"] > ultimo_fin), key=lambda c: c["start"])
         if not nuevos:
             continue
         log(f"{alias}: {len(nuevos)} clip(s) nuevo(s) en la SD, respaldando...")
