@@ -2,24 +2,32 @@
 """Avisa por Telegram cuando una cámara de la cuenta Tapo se queda sin conexión y cuando
 vuelve, y de paso respalda al servidor los clips nuevos que la cámara graba en su SD.
 
-Cada VIGIA_INTERVALO segundos le pide la hora a cada cámara por la nube de Tapo. Si una no
-contesta VIGIA_FALLAS veces seguidas, avisa. Vigila solas todas las cámaras de la cuenta.
-Cada RESPALDO_INTERVALO segundos revisa además la tarjeta SD de cada cámara y baja (con
-audio si se puede) los clips que todavía no tenga, a RESPALDO_SDCARD_DIR. Por defecto es
-rápido (60 s): si alguien entra y después corta o rompe la cámara, interesa que el clip ya
-esté a salvo en el servidor antes de que eso pase. El límite real no es este intervalo sino
-que la cámara recién lista un clip una vez que termina de grabarlo (hasta 3 min si el
-movimiento sigue). La primera vez que ve una cámara no baja su historial: arranca a
-respaldar desde ese momento en adelante. Los problemas de respaldo solo quedan en el log (no
-mandan Telegram). Usa la sesión que dejó cloud_login.sh; nunca pide ni guarda la contraseña.
+Vigila y respalda **todas las cámaras de la cuenta**, solas: agregar una cámara nueva en la
+app Tapo alcanza, no hace falta tocar código ni configuración acá.
+
+Cada VIGIA_INTERVALO segundos (10 por defecto) le pide la hora a cada cámara por la nube de
+Tapo. Si una no contesta VIGIA_FALLAS veces seguidas (3 por defecto), avisa — con los
+valores por defecto, a los 30 s de cortarse. Cada RESPALDO_INTERVALO segundos (10 por
+defecto) revisa además la tarjeta SD de cada cámara y baja (con audio si se puede) los
+clips que todavía no tenga, a RESPALDO_SDCARD_DIR. El límite real para que un clip esté
+disponible no es este intervalo sino que la cámara recién lo lista una vez que termina de
+grabarlo (hasta 3 min si el movimiento sigue) — revisar cada 10 s no lo adelanta, solo evita
+sumarle una espera propia encima. La primera vez que ve una cámara no baja su historial:
+arranca a respaldar desde ese momento en adelante. Los problemas de respaldo solo quedan en
+el log (no mandan Telegram). Usa la sesión que dejó cloud_login.sh; nunca pide ni guarda la
+contraseña.
+
+Revisar cada 10 s multiplica los pedidos a la nube de Tapo (más con varias cámaras): si en
+algún momento empieza a rechazar pedidos seguido (no solo el `-71101` ya conocido de
+"bajar"), subir estos intervalos es lo primero para probar.
 
   vigilar_conexion.py            vigila y respalda sin parar (así corre en el servidor)
   vigilar_conexion.py --chat     muestra el TELEGRAM_CHAT_ID de quien le escribió al bot
   vigilar_conexion.py --probar   consulta las cámaras una vez y manda un mensaje de prueba
 
-Variables: TAPO_EMAIL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, y opcionales VIGIA_INTERVALO (120),
+Variables: TAPO_EMAIL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, y opcionales VIGIA_INTERVALO (10),
 VIGIA_FALLAS (3), VIGIA_LATIDO_URL (dirección de Healthchecks.io, avisa si se cae el servidor),
-RESPALDO_INTERVALO (60), RESPALDO_DIAS (3, cuántos días atrás mira cada vez).
+RESPALDO_INTERVALO (10), RESPALDO_DIAS (3, cuántos días atrás mira cada vez).
 """
 import argparse
 import json
@@ -35,14 +43,14 @@ import tapo_view as t
 from sdcard import TapoCloud, bajar_clip, ruta_default
 
 requests = t.requests
-INTERVALO = max(30, int(os.environ.get("VIGIA_INTERVALO") or 120))
+INTERVALO = max(5, int(os.environ.get("VIGIA_INTERVALO") or 10))
 FALLAS = max(1, int(os.environ.get("VIGIA_FALLAS") or 3))
 ESTADO = Path(os.environ.get("VIGIA_ESTADO") or "/app/estado/vigia.json")
 LATIDO = os.environ.get("VIGIA_LATIDO_URL") or ""
 BOT = os.environ.get("TELEGRAM_BOT_TOKEN") or ""
 CHAT = os.environ.get("TELEGRAM_CHAT_ID") or ""
 MAX_PENDIENTES = 50
-RESPALDO_INTERVALO = max(20, int(os.environ.get("RESPALDO_INTERVALO") or 60))
+RESPALDO_INTERVALO = max(5, int(os.environ.get("RESPALDO_INTERVALO") or 10))
 RESPALDO_DIAS = max(1, int(os.environ.get("RESPALDO_DIAS") or 3))
 
 

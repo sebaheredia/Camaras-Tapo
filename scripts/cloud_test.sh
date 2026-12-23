@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Graba un clip de prueba desde el relay de Tapo Cloud y mide duración real, resolución,
 # códec, tamaño, bitrate y GB/día estimado. Falla si duró menos del 95 % de lo pedido.
-# Uso: scripts/cloud_test.sh [segundos=3600] [HD|VGA]
+# Uso: scripts/cloud_test.sh [segundos=3600] [HD|VGA] [nombre de la cámara]
 set -euo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 
 SECS="${1:-3600}"
 RES="${2:-HD}"
+NOMBRE="${3:-}"
 OUT_DIR="$DIR/../capturas"
 mkdir -p "$OUT_DIR"
 OUT="$OUT_DIR/cloud_test_$(date +%Y%m%d_%H%M%S).mkv"
@@ -14,7 +15,7 @@ OUT="$OUT_DIR/cloud_test_$(date +%Y%m%d_%H%M%S).mkv"
 echo "Grabando ${SECS}s (resolución pedida: $RES) en $OUT..." >&2
 # timeout devuelve 124 al cumplirse el tiempo: es el final normal, no un error.
 set +e
-timeout "$SECS" "$DIR/cloud_stream.sh" "$RES" \
+timeout "$SECS" "$DIR/cloud_stream.sh" "$RES" "$NOMBRE" \
   | ffmpeg -hide_banner -loglevel warning -f mpegts -i pipe:0 -map 0:v:0 -c copy "$OUT"
 STATUS=("${PIPESTATUS[@]}")
 set -e

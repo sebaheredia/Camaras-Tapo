@@ -7,6 +7,12 @@ se desconecta, y respaldo automático al servidor de los clips que la cámara gr
 
 ## Novedades
 
+- **2026-12-22** (tarde) — El respaldo de SD pasa a revisar cada 10 s (antes 60), y la
+  vigilancia de conexión también a 10 s con aviso a los 30 s de cortarse (antes ~6 min).
+  `bajar` ahora incluye audio cuando la cámara lo tiene. Y se preparó todo para más
+  cámaras: `vigilar_conexion.py` ya vigilaba y respaldaba *todas* las de la cuenta (no
+  hacía falta ningún cambio), y `cloud_view.sh`/`cloud_stream.sh`/`cloud_test.sh`/`go2rtc`
+  suman un argumento de nombre de cámara — ver [Varias cámaras, en SERVIDOR.md](SERVIDOR.md#varias-cámaras).
 - **2026-12-22** — Respaldo de la tarjeta SD, confirmado contra la cámara real: bajó un clip
   completo (H.264 2304×1296) y lo convirtió a `.mkv`. `scripts/sdcard.py` concentra todo lo
   de la SD (`estado` / `listar` / `bajar`, antes dos scripts separados), y
@@ -118,11 +124,17 @@ ruta: `TAPO_ENV=/ruta/archivo scripts/...`.
 |---|---|---|
 | `cloud_setup.sh` | `scripts/cloud_setup.sh` | Clona `tapo-view` y `topo`, cada una fijada a un commit probado, y le crea el venv a `tapo-view`. Se puede correr varias veces |
 | `cloud_login.sh` | `scripts/cloud_login.sh` | Inicia sesión (interactivo: contraseña + MFA) y lista las cámaras de la cuenta |
-| `cloud_view.sh` | `scripts/cloud_view.sh [HD\|VGA]` | Video en vivo con `ffplay` |
-| `cloud_stream.sh` | `scripts/cloud_stream.sh [HD\|VGA]` | MPEG-TS por stdout, para `go2rtc`/`ffmpeg`. No interactivo: si no hay sesión guardada, falla al toque |
-| `cloud_test.sh` | `scripts/cloud_test.sh [segundos=3600] [HD\|VGA]` | Graba un clip de prueba a `capturas/*.mkv` e informa duración real, resolución, códec, tamaño, Mbit/s y GB/día |
+| `cloud_view.sh` | `scripts/cloud_view.sh [HD\|VGA] [cámara]` | Video en vivo con `ffplay` |
+| `cloud_stream.sh` | `scripts/cloud_stream.sh [HD\|VGA] [cámara]` | MPEG-TS por stdout, para `go2rtc`/`ffmpeg`. No interactivo: si no hay sesión guardada, falla al toque |
+| `cloud_test.sh` | `scripts/cloud_test.sh [segundos=3600] [HD\|VGA] [cámara]` | Graba un clip de prueba a `capturas/*.mkv` e informa duración real, resolución, códec, tamaño, Mbit/s y GB/día |
 | `vigilar_conexion.py` | `vigilar_conexion.py` / `--chat` / `--probar` | Avisa por Telegram si una cámara de la cuenta se desconecta y cuando vuelve, y respalda los clips nuevos de la SD (es lo que corre el contenedor `vigia`) |
 | `sdcard.py` | `sdcard.py estado \| listar [--dias N] \| bajar INICIO FIN` | Todo lo de la tarjeta SD, por la nube (sin LAN). Ver [Tarjeta SD de la cámara](#tarjeta-sd-de-la-cámara) |
+
+`[cámara]` (opcional) es el nombre/alias real de la app Tapo: hace falta en cuanto hay más
+de una cámara en la cuenta — si no se da, usa `TAPO_CLOUD_NAME` del entorno, y si tampoco
+hay eso, solo funciona si hay una sola cámara. `sdcard.py` usa `--name` para lo mismo.
+`vigilar_conexion.py` no lo necesita: ya vigila y respalda todas las cámaras de la cuenta
+solas (ver [Varias cámaras, en SERVIDOR.md](SERVIDOR.md#varias-cámaras)).
 
 ## Restream local con go2rtc (manual, fuera de Docker)
 
@@ -193,13 +205,21 @@ cámara en particular.
 ### Respaldo automático de clips nuevos
 
 `vigilar_conexion.py` (el mismo proceso que avisa por Telegram) ahora además revisa la SD de
-cada cámara cada `RESPALDO_INTERVALO` (**60 s por defecto**) y baja los clips que todavía no
+cada cámara cada `RESPALDO_INTERVALO` (**10 s por defecto**) y baja los clips que todavía no
 tenga, con la misma lógica de `sdcard.py bajar` (video + audio si se puede). Es rápido a
 propósito: la idea es que si alguien entra y después corta o rompe la cámara, el clip ya
 esté a salvo en el servidor antes de que eso pase. El límite real no es este intervalo, sino
 que la cámara recién lista un clip una vez que termina de grabarlo (hasta 3 min si el
 movimiento sigue — ver los clips del 21/12 en el ejemplo de arriba); bajar el intervalo más
-allá de eso no acelera nada.
+allá de eso no acelera nada — por decisión explícita, el sistema se queda con ese límite de
+hasta 3 min en vez de grabar el video en vivo aparte para evitarlo.
+
+La vigilancia de conexión (`VIGIA_INTERVALO`, también 10 s por defecto) y este respaldo
+corren para **todas las cámaras de la cuenta**, solas: agregar una segunda o tercera cámara
+en la app Tapo alcanza, no hace falta tocar este script. Consultar tan seguido multiplica
+los pedidos a la nube de Tapo, más todavía con varias cámaras — es una API no oficial, así
+que si en algún momento empieza a rechazar pedidos seguido, subir estos intervalos es lo
+primero para probar.
 
 La primera vez que ve una cámara **no baja el historial**: arranca a respaldar desde ese
 momento en adelante, para no disparar una descarga masiva sin avisar. El progreso (qué fue

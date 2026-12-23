@@ -14,3 +14,7 @@ webrtc:
 streams:
   c510w_cloud:
     - exec:/ruta/absoluta/al/repo/scripts/cloud_stream.sh HD
+  # Para sumar otra cámara de la misma cuenta: su nombre/alias real de la app Tapo como
+  # segundo argumento (hace falta en cuanto hay más de una cámara en la cuenta).
+  # camara2_cloud:
+  #   - exec:/ruta/absoluta/al/repo/scripts/cloud_stream.sh HD "nombre real en la app Tapo"
