@@ -1,5 +1,5 @@
 # Para probar en la PC: docker compose up --build
-#   app web:  http://localhost:8090/camaras/   (sin login de TerraSense ni CAMARAS_USUARIOS)
+#   app web:  http://localhost:8090/camaras/   (sin login de TerraSense)
 #   go2rtc:   http://localhost:1984
 services:
   backend:

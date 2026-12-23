@@ -107,3 +107,28 @@ select { border-radius: 10px; }
   .pantalla { aspect-ratio: auto; height: calc(100vh - 24px); }
   .nota { display: none; }
 }
+
+/* Usuarios */
+.form-usu { display: flex; flex-wrap: wrap; gap: 8px; }
+.form-usu input {
+  flex: 1 1 220px; min-height: 44px; padding: 8px 12px; border-radius: 10px;
+  border: 1px solid var(--borde); background: var(--panel); color: var(--texto); font: inherit;
+}
+.form-usu input:focus { outline: 2px solid var(--acento); outline-offset: 1px; }
+.boton.primario { background: var(--acento); color: #04263a; border-color: var(--acento); font-weight: 600; }
+.lista.usuarios { grid-template-columns: 1fr; }
+.lista li.usuario {
+  display: block; background: var(--panel); border: 1px solid var(--borde); border-radius: 10px;
+  padding: 10px 14px;
+}
+.usuario-datos { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 36px; }
+.usuario-datos > div { min-width: 0; overflow-wrap: anywhere; }
+.usuario-acciones { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+.lista li.usuario .usuario-acciones button { width: auto; min-height: 36px; padding: 6px 12px; }
+
+/* Celular: título arriba y las pestañas a lo ancho, debajo */
+@media (max-width: 480px) {
+  header { flex-wrap: wrap; }
+  nav { flex: 1 1 100%; }
+  nav button { flex: 1; padding: 8px 6px; }
+}

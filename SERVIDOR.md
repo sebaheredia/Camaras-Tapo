@@ -74,8 +74,8 @@ Dentro del servidor, para otros procesos: `rtsp://127.0.0.1:8554/c510w_cloud`
 
 Es la app para ver las cámaras desde el navegador o el celular (página en `camaras-frontend`,
 API en `camaras-backend`), **solo para vos**: está detrás del login de TerraSense (grupo `camaras`, ver el
-README del repo Terrasense) y además solo deja pasar los emails de `CAMARAS_USUARIOS`
-(por defecto `sebaheredia@gmail.com`).
+README del repo Terrasense). Quién está en ese grupo se maneja desde la propia app, pestaña
+**Usuarios** (ver [el README](README.md#quién-puede-ver-las-cámaras-dar-o-quitar-acceso)).
 
 - **En vivo**: video de `go2rtc` por MSE (el mismo método que `stream.html?mode=mse`), con
   sonido (botón 🔇/🔊), pasando por la API, que solo deja pasar el video y no el resto de la
@@ -96,10 +96,11 @@ README del repo Terrasense) y además solo deja pasar los emails de `CAMARAS_USU
 - **En el celular**: abrir `https://terrasensehub.com/camaras/` y "Agregar a pantalla de
   inicio" (Chrome: menú ⋮; iPhone: botón Compartir). Queda un ícono y se abre como una app.
 
+Para dar acceso a otra persona: ver [Quién puede ver las cámaras, en el README](README.md#quién-puede-ver-las-cámaras-dar-o-quitar-acceso).
+
 Variables opcionales en el `.env`:
 
 ```
-CAMARAS_USUARIOS=sebaheredia@gmail.com          # emails que pueden entrar (separados por coma)
 CAMARAS_NOMBRES=c510w_cloud=Tapo C510W          # stream de go2rtc = alias en la app Tapo
 ```
 

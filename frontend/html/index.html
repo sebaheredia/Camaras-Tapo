@@ -25,6 +25,7 @@
     <nav role="tablist">
       <button role="tab" id="tab-vivo" aria-selected="true">En vivo</button>
       <button role="tab" id="tab-grab" aria-selected="false">Grabaciones</button>
+      <button role="tab" id="tab-usu" aria-selected="false" hidden>Usuarios</button>
     </nav>
   </header>
 
@@ -74,6 +75,20 @@
       <ul id="lista-grab" class="lista"></ul>
       <div class="pie-lista"><button id="borrar-dia" class="boton peligro" hidden>🗑 Borrar todas las de este día</button></div>
       <p class="nota" id="espacio"></p>
+    </section>
+    <!-- ───────────── Usuarios (solo para quien gestiona el grupo "camaras") ───────────── -->
+    <section id="usu" hidden>
+      <form id="form-usu" class="form-usu">
+        <input id="usu-email" type="email" placeholder="email@ejemplo.com" required autocomplete="off" aria-label="Email">
+        <input id="usu-nombre" type="text" placeholder="Nombre (opcional)" autocomplete="off" aria-label="Nombre">
+        <button class="boton primario" type="submit">Agregar</button>
+      </form>
+      <p class="nota" id="usu-msg"></p>
+      <ul id="lista-usu" class="lista usuarios"></ul>
+      <p class="nota">Si la persona no tiene cuenta en TerraSense, se crea y le llega un mail para
+        elegir su contraseña (el link vale 72 h). Después entra en terrasensehub.com/ingresar y ve
+        la tarjeta Cámaras. Puede ver en vivo, las grabaciones, y también borrarlas. Al quitarla,
+        deja de entrar al instante (su cuenta de TerraSense sigue existiendo).</p>
     </section>
   </main>
 </body>

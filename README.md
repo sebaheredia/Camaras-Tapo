@@ -279,6 +279,49 @@ revisar los logs de `vigia` después de desplegar esto para confirmar que respal
 
 Problemas específicos del despliegue en Docker: ver la tabla en [SERVIDOR.md](SERVIDOR.md#problemas).
 
+## Quién puede ver las cámaras (dar o quitar acceso)
+
+Desde la propia app web, sin entrar al servidor: **`terrasensehub.com/camaras/` → pestaña
+Usuarios**. La pestaña solo le aparece a quien figure como *gestor* del grupo `camaras` (hoy,
+solo `sebaheredia@gmail.com`).
+
+- **Agregar**: poner el email (y si querés el nombre) → **Agregar**.
+  - Si no tiene cuenta en TerraSense, se crea y le llega un mail para elegir su contraseña
+    (el link vale 72 h; si se le venció, **Reenviar invitación**).
+  - Si ya tiene cuenta (por ejemplo, es del equipo), se le suma el acceso a las cámaras sin
+    tocar lo demás que ya veía.
+  - Después entra en `terrasensehub.com/ingresar` y ve la tarjeta **Cámaras** en el portal.
+    Puede ver en vivo, ver y bajar grabaciones, y también borrarlas (en el log del backend
+    queda quién borró qué).
+- **Ver quién tiene acceso**: la misma pestaña lista a todos, con su estado: *Activo*,
+  *Invitación pendiente* (todavía no eligió contraseña) o *Cuenta desactivada*.
+- **Quitar acceso**: 🗑 **Quitar acceso** en esa persona. Deja de entrar al instante; su
+  cuenta de TerraSense sigue existiendo (con lo demás que tuviera). A vos mismo no te podés
+  quitar.
+
+### Cómo funciona y por qué es seguro
+
+Lo hace el login de TerraSense (`terrasense-auth`, endpoints `/auth/gestion/...`), con **tu
+sesión**: no hay claves compartidas entre contenedores ni contraseñas en ningún lado.
+
+- **Quién puede gestionar** está en `accesos.yaml` del servidor
+  (`/app/Terrasense/auth-config/accesos.yaml`), sección `gestores`, que **no se puede cambiar
+  desde la web**:
+  ```yaml
+  gestores:
+    camaras: [sebaheredia@gmail.com]
+  ```
+  Para que otra persona también pueda sumar gente, agregar su email ahí (vale al instante).
+- **Solo se toca el grupo `camaras`**: desde la web no se puede dar `admin` ni ningún otro
+  grupo, ni borrar cuentas ni cambiar contraseñas. Eso sigue siendo con `tsadmin` en el
+  servidor.
+- **Contra ataques desde otros sitios**: la cookie de sesión es `SameSite=Lax` (no viaja en
+  pedidos de otro sitio) y los pedidos exigen JSON.
+- Cada alta o baja queda en el log: `docker logs terrasense-auth | grep gestion`.
+
+`CAMARAS_USUARIOS` (en el `.env`) ya no hace falta. Si está, **solo** esos emails entran,
+aunque los agregues desde la pestaña, así que conviene sacarla del `.env`.
+
 ## Seguridad
 
 - `~/.tapo.env` solo tiene el email de la cuenta (y, en el servidor, el token del bot de

@@ -16,8 +16,9 @@ services:
       # Nombre de cada cámara = su alias en la app Tapo (la carpeta del respaldo de la SD),
       # así lo grabado en vivo queda junto a sus clips. Sumar ",camara2_cloud=Nombre" por cámara.
       CAMARAS_NOMBRES: ${CAMARAS_NOMBRES:-c510w_cloud=Tapo C510W}
-      # Segunda llave además del login de TerraSense: solo estos emails entran a la app web
-      CAMARAS_USUARIOS: ${CAMARAS_USUARIOS:-sebaheredia@gmail.com}
+      # Opcional: lista fija de emails, además del grupo "camaras" de TerraSense. Vacía (lo
+      # normal): quién entra se maneja solo desde la pestaña Usuarios de la app web.
+      CAMARAS_USUARIOS: ${CAMARAS_USUARIOS:-}
     # go2rtc solo en el loopback del servidor, para verlo por túnel SSH (ver SERVIDOR.md)
     ports:
       - "127.0.0.1:1984:1984"

@@ -22,8 +22,9 @@ Variables: GO2RTC_URL (http://127.0.0.1:1984), RTSP_URL (rtsp://127.0.0.1:8554),
 GRABACIONES_VIVO_DIR, CACHE_DIR, CAMARAS_NOMBRES ("stream=nombre" separados por coma, ej.
 "c510w_cloud=Tapo C510W": el nombre con que se muestra cada cámara y la carpeta de sus
 grabaciones en vivo — conviene que sea el alias de la app Tapo, que es la carpeta que usa
-el respaldo de la SD, así las dos quedan juntas), CAMARAS_USUARIOS (emails separados por coma; si está, solo
-esos usuarios entran aunque terrasense-auth deje pasar a otro), CACHE_HORAS (48).
+el respaldo de la SD, así las dos quedan juntas), CAMARAS_USUARIOS (opcional, emails separados por coma: si
+está, solo esos entran aunque terrasense-auth deje pasar a otro; vacío = alcanza con el grupo
+"camaras" de TerraSense, que se maneja desde la pestaña Usuarios), CACHE_HORAS (48).
 """
 import asyncio
 import os

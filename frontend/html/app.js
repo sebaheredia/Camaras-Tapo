@@ -18,16 +18,18 @@ async function api(ruta, opciones) {
 
 // ───────────────────────────── pestañas
 function mostrar(tab) {
-  const vivo = tab === "vivo";
-  $("#tab-vivo").setAttribute("aria-selected", vivo);
-  $("#tab-grab").setAttribute("aria-selected", !vivo);
-  $("#vivo").hidden = !vivo;
-  $("#grab").hidden = vivo;
+  for (const t of ["vivo", "grab", "usu"]) {
+    $(`#tab-${t}`).setAttribute("aria-selected", t === tab);
+    $(`#${t}`).hidden = t !== tab;
+  }
   guardado.poner("tab", tab);
-  if (vivo) arrancarVivo(); else { pararVivo(); cargarDias(); }
+  if (tab === "vivo") arrancarVivo(); else pararVivo();
+  if (tab === "grab") cargarDias();
+  if (tab === "usu") cargarUsuarios();
 }
 $("#tab-vivo").onclick = () => mostrar("vivo");
 $("#tab-grab").onclick = () => mostrar("grab");
+$("#tab-usu").onclick = () => mostrar("usu");
 
 // ───────────────────────────── en vivo
 const video = $("#video-vivo");
@@ -343,5 +345,90 @@ $("#cerrar-grab").onclick = () => {
   enReproductor = null;
 };
 
+// ───────────────────────────── usuarios
+// Lo maneja el login de TerraSense (/auth/gestion/camaras), con tu sesión: solo quien figure
+// como gestor del grupo "camaras" en accesos.yaml ve esta pestaña y puede usarla.
+const GRUPO = "camaras";
+const ESTADOS = { activo: "Activo", invitado: "Invitación pendiente", desactivado: "Cuenta desactivada" };
+let yo = "";
+
+function mensajeUsu(texto, error) {
+  $("#usu-msg").textContent = texto || "";
+  $("#usu-msg").style.color = error ? "#fca5a5" : "";
+}
+
+async function cargarUsuarios() {
+  const lista = $("#lista-usu");
+  let miembros;
+  try { miembros = await api(`/auth/gestion/${GRUPO}`); } catch (e) { lista.innerHTML = `<li class="vacio"></li>`; lista.firstChild.textContent = e.message; return; }
+  if (!miembros.length) { lista.innerHTML = '<li class="vacio">Nadie tiene acceso todavía.</li>'; return; }
+  lista.replaceChildren(...miembros.map((m) => {
+    const li = document.createElement("li");
+    li.className = "usuario";
+    const info = document.createElement("div");
+    info.className = "usuario-datos";
+    info.innerHTML = `<div><div class="hora"></div><div class="detalle"></div></div>`;
+    info.querySelector(".hora").textContent = m.nombre || m.email;
+    info.querySelector(".detalle").textContent = m.nombre ? m.email : "";
+    const et = document.createElement("span");
+    et.className = "etiqueta" + (m.estado === "activo" ? "" : " vivo");
+    et.textContent = m.email === yo ? "Vos" : (ESTADOS[m.estado] || m.estado);
+    info.append(et);
+    const acciones = document.createElement("div");
+    acciones.className = "usuario-acciones";
+    li.append(info, acciones);
+    if (m.estado === "invitado") {
+      const b = document.createElement("button");
+      b.className = "boton";
+      b.textContent = "Reenviar invitación";
+      b.onclick = async () => {
+        try { await api(`/auth/gestion/${GRUPO}/${encodeURIComponent(m.email)}/reenviar`, { method: "POST" }); mensajeUsu(`Invitación reenviada a ${m.email}.`); }
+        catch (e) { mensajeUsu(e.message, true); }
+      };
+      acciones.append(b);
+    }
+    if (m.email !== yo) {
+      const b = document.createElement("button");
+      b.className = "boton peligro";
+      b.textContent = "🗑 Quitar acceso";
+      b.onclick = async () => {
+        if (!confirm(`¿Quitarle a ${m.email} el acceso a las cámaras? Deja de entrar al instante.`)) return;
+        try { await api(`/auth/gestion/${GRUPO}/${encodeURIComponent(m.email)}`, { method: "DELETE" }); mensajeUsu(`${m.email} ya no tiene acceso.`); }
+        catch (e) { mensajeUsu(e.message, true); }
+        cargarUsuarios();
+      };
+      acciones.append(b);
+    }
+    if (!acciones.children.length) acciones.remove();
+    return li;
+  }));
+}
+
+$("#form-usu").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const email = $("#usu-email").value.trim();
+  const nombre = $("#usu-nombre").value.trim();
+  try {
+    const r = await api(`/auth/gestion/${GRUPO}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, nombre }),
+    });
+    mensajeUsu(r.resultado === "invitado"
+      ? `Listo: se creó la cuenta y le llegó un mail a ${r.email} para elegir su contraseña.`
+      : `Listo: ${r.email} ya tenía cuenta en TerraSense y ahora también ve las cámaras.`);
+    $("#form-usu").reset();
+  } catch (e) { mensajeUsu(e.message, true); }
+  cargarUsuarios();
+};
+
 // ───────────────────────────── arranque
-mostrar(guardado.leer("tab", "vivo") === "grab" ? "grab" : "vivo");
+(async () => {
+  // La pestaña Usuarios aparece solo si este usuario gestiona el grupo
+  try {
+    const [g, perfil] = await Promise.all([api("/auth/gestion"), api("/auth/yo")]);
+    yo = perfil.email;
+    $("#tab-usu").hidden = !g.grupos.includes(GRUPO);
+  } catch { /* sin login de TerraSense (prueba local): sin pestaña Usuarios */ }
+  const tab = guardado.leer("tab", "vivo");
+  mostrar(tab === "usu" && $("#tab-usu").hidden ? "vivo" : ["vivo", "grab", "usu"].includes(tab) ? tab : "vivo");
+})();
