@@ -85,6 +85,21 @@ docker compose exec tapo scripts/cloud_test.sh 60     # 1 minuto
 docker compose exec tapo scripts/cloud_test.sh 3600   # 1 hora
 ```
 
+## Tarjeta SD de la cámara
+
+Prueba de solo lectura: si la cámara reporta una tarjeta SD instalada, y cómo tiene
+configurada su grabación local (en bucle, y el plan continua/movimiento). Ningún comando
+acá cambia nada en la cámara.
+
+```bash
+docker compose exec vigia /opt/tapo-view/venv/bin/python3 scripts/estado_sdcard.py
+docker compose exec vigia /opt/tapo-view/venv/bin/python3 scripts/sdcard_listado.py --dias 30
+```
+
+Usa el contenedor `vigia` porque monta la sesión en modo lectura (`:ro`). Las respuestas
+salen crudas (JSON): los nombres de método salen de `pytapo` y de `topo`, no de documentación
+oficial de TP-Link, así que hay que leerlas con cuidado — ver [README.md](README.md#tarjeta-sd-de-la-cámara).
+
 ## Problemas
 
 | Síntoma | Qué hacer |
