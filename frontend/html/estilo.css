@@ -78,6 +78,13 @@ select { border-radius: 10px; }
 .reproductor-pie span { flex: 1 1 100%; font-weight: 600; }
 
 .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lista li { display: flex; gap: 6px; }
+.lista li button.tacho {
+  flex: 0 0 52px; justify-content: center; font-size: 18px; padding: 0;
+}
+.lista li button.tacho:hover, .boton.peligro:hover { border-color: var(--rojo); }
+.boton.peligro { color: #fca5a5; }
+.pie-lista { display: flex; justify-content: flex-end; margin-top: 12px; }
 .lista li button {
   width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px;
   background: var(--panel); border: 1px solid var(--borde); border-radius: 10px;

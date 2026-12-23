@@ -247,7 +247,11 @@ async function cargarDias() {
     return o;
   }));
   if (dias.find((d) => d.dia === elegido)) sel.value = elegido;
-  if (!dias.length) { $("#lista-grab").innerHTML = '<li class="vacio">Todavía no hay grabaciones.</li>'; return; }
+  if (!dias.length) {
+    $("#lista-grab").innerHTML = '<li class="vacio">Todavía no hay grabaciones.</li>';
+    $("#borrar-dia").hidden = true;
+    return;
+  }
   cargarLista();
   api("api/espacio").then((e) => { $("#espacio").textContent = `Espacio libre en el servidor: ${e.libre_gb} GB de ${e.total_gb} GB`; }).catch(() => {});
 }
@@ -267,6 +271,10 @@ async function cargarLista() {
   let items;
   try { items = await api(`api/grabaciones?dia=${dia}`); } catch (e) { lista.innerHTML = `<li class="vacio">${e.message}</li>`; return; }
   items = items.filter((i) => !origen || i.origen === origen);
+  itemsVisibles = items;
+  $("#borrar-dia").hidden = !items.length;
+  $("#borrar-dia").textContent = `🗑 Borrar ${items.length === 1 ? "la grabación" : `las ${items.length} grabaciones`} de este día` +
+    (origen === "sd" ? " (SD)" : origen === "vivo" ? " (en vivo)" : "");
   if (!items.length) { lista.innerHTML = '<li class="vacio">Nada de este tipo ese día.</li>'; return; }
   const variasCamaras = new Set(items.map((i) => i.camara)).size > 1;
   lista.replaceChildren(...items.map((i) => {
@@ -281,13 +289,41 @@ async function cargarLista() {
     et.textContent = i.origen === "vivo" ? "En vivo" : "Cámara";
     b.append(izq, et);
     b.onclick = () => reproducir(i, b);
-    li.append(b);
+    const tacho = document.createElement("button");
+    tacho.className = "tacho";
+    tacho.title = "Borrar";
+    tacho.textContent = "🗑";
+    tacho.onclick = () => borrar([i]);
+    li.append(b, tacho);
     return li;
   }));
 }
 
+let itemsVisibles = [], enReproductor = null;
+
+const rutaDe = (i) => `${i.origen}/${encodeURIComponent(i.camara)}/${encodeURIComponent(i.archivo)}`;
+
+// Borra del servidor (no de la tarjeta SD de la cámara). Siempre pregunta antes.
+async function borrar(items) {
+  if (!items.length) return;
+  const que = items.length === 1
+    ? `la grabación de las ${fmtHora(items[0].inicio)} (${fmtDia(items[0].dia)})`
+    : `${items.length} grabaciones del ${fmtDia(items[0].dia)}`;
+  if (!confirm(`¿Borrar ${que} del servidor? No se puede deshacer.\n\nLo que esté en la tarjeta SD de la cámara no se toca.`)) return;
+  let fallas = 0;
+  for (const i of items) {
+    if (enReproductor && rutaDe(enReproductor) === rutaDe(i)) $("#cerrar-grab").click();
+    try { await api(`api/grabaciones/${rutaDe(i)}`, { method: "DELETE" }); } catch { fallas++; }
+  }
+  if (fallas) alert(`No se pudieron borrar ${fallas} de ${items.length}.`);
+  cargarDias();
+}
+$("#borrar-grab").onclick = () => enReproductor && borrar([enReproductor]);
+$("#borrar-dia").onclick = () => borrar(itemsVisibles);
+
 function reproducir(i, boton) {
-  const ruta = `${i.origen}/${encodeURIComponent(i.camara)}/${encodeURIComponent(i.archivo)}`;
+  enReproductor = i;
+  const ruta = rutaDe(i);
   const v = $("#video-grab");
   document.querySelectorAll(".lista button.activo").forEach((x) => x.classList.remove("activo"));
   boton.classList.add("activo");
@@ -304,6 +340,7 @@ $("#cerrar-grab").onclick = () => {
   const v = $("#video-grab");
   v.pause(); v.removeAttribute("src"); v.load();
   $("#reproductor").hidden = true;
+  enReproductor = null;
 };
 
 // ───────────────────────────── arranque

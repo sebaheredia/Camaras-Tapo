@@ -89,7 +89,10 @@ README del repo Terrasense) y además solo deja pasar los emails de `CAMARAS_USU
   sesión contra la nube.
 - **Grabaciones**: los clips de la SD (`respaldo_sdcard/`) y las grabaciones en vivo, por día.
   Se pueden ver en el navegador (la primera vez que se abre uno tarda unos segundos: se pasa a
-  `.mp4` y queda guardado 48 h) o bajar el `.mkv` original.
+  `.mp4` y queda guardado 48 h) o bajar el `.mkv` original. **Se pueden borrar** (🗑 en cada
+  una, o todas las del día): se borran del servidor, no de la tarjeta SD de la cámara, y el
+  respaldo no las vuelve a bajar (solo baja clips más nuevos que el último que respaldó). En
+  el log del backend queda quién borró qué.
 - **En el celular**: abrir `https://terrasensehub.com/camaras/` y "Agregar a pantalla de
   inicio" (Chrome: menú ⋮; iPhone: botón Compartir). Queda un ícono y se abre como una app.
 

@@ -410,6 +410,20 @@ async def ver(origen: str, camara: str, archivo: str):
     return FileResponse(mp4, media_type="video/mp4")
 
 
+@app.delete("/camaras/api/grabaciones/{origen}/{camara}/{archivo}")
+async def borrar(origen: str, camara: str, archivo: str, request: Request):
+    """Borra una grabación del servidor (y su .mp4 del cache). No toca la tarjeta SD de la
+    cámara, y el respaldo no la vuelve a bajar: solo baja clips más nuevos que el último
+    que ya respaldó (vigilar_conexion.py, ultimo_fin)."""
+    ruta = _archivo(origen, camara, archivo)
+    mp4 = DIR_CACHE / origen / camara / (archivo.removesuffix(".mkv") + ".mp4")
+    async with _conversiones.setdefault(str(mp4), asyncio.Lock()):    # no borrar a mitad de una conversión
+        ruta.unlink(missing_ok=True)
+        mp4.unlink(missing_ok=True)
+    log(f"grabación borrada desde la app web por {request.headers.get('x-auth-usuario') or '?'}: {origen}/{camara}/{archivo}")
+    return {"ok": True}
+
+
 @app.get("/camaras/api/espacio")
 def espacio():
     total, usado, libre = shutil.disk_usage(DIR_SD if DIR_SD.exists() else "/")

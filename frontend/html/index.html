@@ -6,16 +6,18 @@
   <title>Cámaras · TerraSense</title>
   <meta name="theme-color" content="#0f172a">
   <!-- Para "Agregar a pantalla de inicio" en el celular: se abre como una app, sin barra del navegador -->
-  <link rel="manifest" href="manifest.webmanifest">
+  <!-- use-credentials: que lo pida con la cookie de sesión; si no, el login de TerraSense contesta 401 -->
+  <link rel="manifest" href="manifest.webmanifest?v=__VERSION__" crossorigin="use-credentials">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Cámaras">
   <link rel="icon" href="icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icono-180.png">
-  <link rel="stylesheet" href="estilo.css">
+  <!-- ?v=: cada versión es una dirección nueva, así el navegador no usa la anterior guardada -->
+  <link rel="stylesheet" href="estilo.css?v=__VERSION__">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=__VERSION__" defer></script>
 </head>
 <body>
   <header>
@@ -65,10 +67,12 @@
         <div class="reproductor-pie">
           <span id="titulo-grab"></span>
           <a id="bajar-grab" class="boton" download>Bajar original</a>
+          <button id="borrar-grab" class="boton peligro">🗑 Borrar</button>
           <button id="cerrar-grab" class="boton">Cerrar</button>
         </div>
       </div>
       <ul id="lista-grab" class="lista"></ul>
+      <div class="pie-lista"><button id="borrar-dia" class="boton peligro" hidden>🗑 Borrar todas las de este día</button></div>
       <p class="nota" id="espacio"></p>
     </section>
   </main>
