@@ -286,6 +286,9 @@ def respaldar(estado):
             log(f"{alias}: respaldado {destino} ({tamaño / 1024 / 1024:.1f} MB, {real}s"
                 f"{', con audio' if con_audio else ', sin audio'})")
             respaldo[device_id] = {"ultimo_fin": clip["end"], "nombre": alias}
+            # Guarda después de cada clip, no solo al final de la vuelta: si el proceso se
+            # corta a mitad de una tanda larga (deploy, reinicio), no repite lo ya bajado.
+            guardar(estado)
 
 
 def vigilar():
