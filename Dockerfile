@@ -20,7 +20,7 @@ RUN git clone --quiet https://github.com/tothi/tapo-view /opt/tapo-view \
  && /opt/tapo-view/venv/bin/pip install --no-cache-dir --quiet requests
 # La API de la app web corre con el mismo venv
 RUN /opt/tapo-view/venv/bin/pip install --no-cache-dir --quiet \
-      fastapi==0.115.12 "uvicorn==0.34.2" httpx==0.28.1
+      fastapi==0.115.12 "uvicorn==0.34.2" httpx==0.28.1 websockets==15.0.1
 # topo (MIT) no tiene dependencias de terceros: corre con el venv de tapo-view
 RUN git clone --quiet https://github.com/filirnd/topo /opt/topo \
  && git -C /opt/topo checkout --quiet "$TOPO_COMMIT"

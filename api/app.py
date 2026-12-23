@@ -5,9 +5,10 @@ de /camaras/api/ y /camaras/go2rtc/. Se publica en terrasensehub.com/camaras/ de
 login de TerraSense (Caddy le pregunta a terrasense-auth antes de cada pedido; ver
 SERVIDOR.md "App web").
 
-- En vivo: el video sale de go2rtc (contenedor `tapo`) como HLS, a través de este mismo
-  servidor (go2rtc no se expone: solo se dejan pasar los pedidos de HLS). HLS anda en
-  cualquier navegador, incluido el del iPhone.
+- En vivo: el video sale de go2rtc por MSE (fMP4 por WebSocket, con sonido), a través de
+  este mismo servidor: go2rtc no se expone, solo se deja pasar su WebSocket de video y, como
+  plan B para navegadores sin MSE, sus pedidos de HLS. (El HLS de go2rtc no anda bien con
+  el stream de esta cámara: se probó el 23/12 y se colgaba; MSE sí.)
 - Mientras alguien mira en vivo, se graba lo que está mirando: la página manda un "latido"
   cada pocos segundos, y mientras lleguen latidos un ffmpeg graba el mismo stream de go2rtc
   (por RTSP, sin abrir otra sesión contra la nube) a GRABACIONES_VIVO_DIR. Cuando dejan de
@@ -36,7 +37,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+import websockets
+from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 
@@ -188,7 +190,7 @@ def salud():
 
 
 # ------------------------------------------------------------------ en vivo
-async def _streams(request: Request) -> list[str]:
+async def _streams(request: Request | WebSocket) -> list[str]:
     try:
         r = await request.app.state.http.get("/api/streams")
         r.raise_for_status()
@@ -228,6 +230,55 @@ async def go2rtc(ruta: str, request: Request):
         raise HTTPException(502, f"No se pudo hablar con go2rtc ({type(e).__name__})") from None
     return Response(r.content, status_code=r.status_code,
                     media_type=r.headers.get("content-type"), headers={"Cache-Control": "no-store"})
+
+
+@app.websocket("/camaras/go2rtc/ws")
+async def go2rtc_ws(websocket: WebSocket, src: str):
+    """En vivo por MSE: pasa tal cual el WebSocket de go2rtc (/api/ws?src=...) en los dos
+    sentidos. La página pide el formato ({"type": "mse", ...}) y go2rtc manda fMP4."""
+    # El middleware http no corre para WebSockets: la segunda llave va acá también
+    if USUARIOS and (websocket.headers.get("x-auth-usuario") or "").lower() not in USUARIOS:
+        await websocket.close(code=1008)
+        return
+    try:
+        valido = src in await _streams(websocket)
+    except HTTPException:
+        valido = False
+    if not valido:
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    destino = GO2RTC.replace("http", "ws", 1) + "/api/ws?" + str(httpx.QueryParams({"src": src}))
+    try:
+        async with websockets.connect(destino, max_size=None, open_timeout=10) as go2rtc_ws:
+            async def del_navegador():
+                while True:
+                    m = await websocket.receive()
+                    if m["type"] == "websocket.disconnect":
+                        return
+                    if m.get("text") is not None:
+                        await go2rtc_ws.send(m["text"])
+                    elif m.get("bytes") is not None:
+                        await go2rtc_ws.send(m["bytes"])
+
+            async def de_go2rtc():
+                async for m in go2rtc_ws:
+                    if isinstance(m, bytes):
+                        await websocket.send_bytes(m)
+                    else:
+                        await websocket.send_text(m)
+
+            tareas = [asyncio.create_task(del_navegador()), asyncio.create_task(de_go2rtc())]
+            _hechas, pendientes = await asyncio.wait(tareas, return_when=asyncio.FIRST_COMPLETED)
+            for t in pendientes:
+                t.cancel()
+    except (OSError, websockets.WebSocketException) as e:
+        log(f"en vivo ({src}): se cortó el WebSocket con go2rtc ({type(e).__name__})")
+    finally:
+        try:
+            await websocket.close()
+        except RuntimeError:
+            pass    # ya estaba cerrado
 
 
 class Vista(BaseModel):

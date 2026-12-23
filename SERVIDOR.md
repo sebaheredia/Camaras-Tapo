@@ -43,6 +43,9 @@ chmod +x deploy.sh
 echo 'TAPO_EMAIL=EMAIL_DE_LA_APP_TAPO' > .env && chmod 600 .env
 ```
 
+Todas las variables posibles del `.env`, con sus valores por defecto y qué hace cada una,
+están en [`servidor/env.example`](servidor/env.example).
+
 Si el servidor no tiene login en GHCR: `docker login ghcr.io -u sebaheredia`, con un token
 classic con permiso `read:packages`.
 
@@ -74,8 +77,11 @@ API en `camaras-backend`), **solo para vos**: está detrás del login de TerraSe
 README del repo Terrasense) y además solo deja pasar los emails de `CAMARAS_USUARIOS`
 (por defecto `sebaheredia@gmail.com`).
 
-- **En vivo**: video de `go2rtc` como HLS, pasando por la API (que solo deja pasar los
-  pedidos de video, no el resto de la API de `go2rtc`). En el celular arranca en calidad baja.
+- **En vivo**: video de `go2rtc` por MSE (el mismo método que `stream.html?mode=mse`), con
+  sonido (botón 🔇/🔊), pasando por la API, que solo deja pasar el video y no el resto de la
+  API de `go2rtc`. El HLS de go2rtc queda solo como plan B para navegadores sin MSE: con esta
+  cámara se cuelga (probado el 23/12). En el celular arranca en calidad baja; en iPhone hace
+  falta iOS 17.1 o más nuevo.
 - **Mientras mirás en vivo, se graba lo que estás viendo**, con sonido, en
   `/app/Camaras-Tapo/grabaciones_vivo/<cámara>/<fecha_hora>.mkv`. La página avisa cada 10 s
   que sigue abierta; si deja de avisar (cerraste la pestaña, bloqueaste el celular) la

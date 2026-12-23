@@ -68,49 +68,130 @@ document.querySelectorAll("[data-calidad]").forEach((b) => {
   b.onclick = () => { calidad = b.dataset.calidad; guardado.poner("calidad", calidad); arrancarVivo(); };
 });
 
+// Formatos que go2rtc puede mandar por MSE; se le ofrecen los que este navegador soporta.
+// El audio de la cámara (G.711) go2rtc lo pasa a FLAC o AAC en el momento.
+const CODECS = ["avc1.640029", "avc1.64002A", "avc1.640033", "hvc1.1.6.L153.B0", "mp4a.40.2", "mp4a.40.5", "flac", "opus"];
+// iPhone (iOS 17.1+) tiene ManagedMediaSource en vez de MediaSource
+const MS = window.ManagedMediaSource || window.MediaSource;
+let ws = null, reintento = null;
+
 async function arrancarVivo() {
   if (!camaras.length) await cargarCamaras();
   const c = camaras.find((x) => x.id === camara);
   if (!c) return;
   const stream = c.calidades[calidad] || c.calidades.HD;
   marcarCalidad();
-  if (stream === streamActual && (hls || video.src)) return;
+  if (stream === streamActual && (ws || hls || video.src || video.srcObject)) return;
   pararVivo();
   streamActual = stream;
   estado("Conectando con la cámara…");
+  if (MS) vivoMSE(stream);
+  else vivoHLS(stream);       // plan B: navegadores sin MSE (iPhone viejo)
+  latidoTimer = setInterval(latido, 10000);
+}
+
+function reintentar(stream, texto) {
+  if (streamActual !== stream || reintento) return;
+  estado(texto + " Reintentando…");
+  reintento = setTimeout(() => { reintento = null; if (streamActual === stream) { streamActual = null; arrancarVivo(); } }, 3000);
+}
+
+// En vivo por MSE: el mismo método que la página de go2rtc (fMP4 por WebSocket)
+function vivoMSE(stream) {
+  const ms = new MS();
+  if (window.ManagedMediaSource) {
+    video.disableRemotePlayback = true;
+    video.srcObject = ms;
+  } else {
+    video.src = URL.createObjectURL(ms);
+  }
+  ms.addEventListener("sourceopen", () => {
+    const url = new URL(`go2rtc/ws?src=${encodeURIComponent(stream)}`, location.href);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    const socket = ws = new WebSocket(url);
+    socket.binaryType = "arraybuffer";
+    let sb = null;
+    const cola = [];     // lo que llega mientras el buffer está ocupado
+
+    const agregar = () => {
+      if (!sb || sb.updating || !cola.length) return;
+      try { sb.appendBuffer(cola.shift()); } catch { cola.length = 0; }
+    };
+
+    socket.onopen = () => {
+      const soportados = CODECS.filter((c) => MS.isTypeSupported(`video/mp4; codecs="${c}"`)).join();
+      socket.send(JSON.stringify({ type: "mse", value: soportados }));
+    };
+    socket.onmessage = (ev) => {
+      if (typeof ev.data === "string") {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "mse") {
+          sb = ms.addSourceBuffer(msg.value);
+          sb.mode = "segments";
+          $("#btn-sonido").hidden = !/mp4a|flac|opus/.test(msg.value);
+          sb.addEventListener("updateend", () => {
+            // Quedarse cerca del vivo: tirar lo viejo y, si se atrasó, saltar al final
+            if (!sb.updating && sb.buffered.length) {
+              const fin = sb.buffered.end(sb.buffered.length - 1);
+              const inicio = sb.buffered.start(0);
+              if (fin - inicio > 20) { try { sb.remove(inicio, fin - 10); } catch { /* sigue */ } return; }
+              if (fin - video.currentTime > 3) video.currentTime = fin - 0.5;
+              if (video.paused && !document.hidden) video.play().catch(() => {});
+            }
+            agregar();
+          });
+        } else if (msg.type === "error") {
+          reintentar(stream, "La cámara no respondió.");
+        }
+        return;
+      }
+      cola.push(ev.data);
+      agregar();
+    };
+    socket.onclose = () => { if (ws === socket) reintentar(stream, "Se cortó el video."); };
+  }, { once: true });
+}
+
+function vivoHLS(stream) {
   const url = `go2rtc/stream.m3u8?src=${encodeURIComponent(stream)}`;
   if (window.Hls && Hls.isSupported()) {
     hls = new Hls({ liveSyncDurationCount: 2, manifestLoadingMaxRetry: 6, manifestLoadingRetryDelay: 2000 });
-    hls.on(Hls.Events.ERROR, (_e, d) => {
-      if (!d.fatal) return;
-      estado("Se cortó el video. Reintentando…");
-      setTimeout(() => { if (streamActual === stream) { streamActual = null; arrancarVivo(); } }, 3000);
-    });
+    hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) reintentar(stream, "Se cortó el video."); });
     hls.loadSource(url);
     hls.attachMedia(video);
   } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-    video.src = url;     // Safari / iPhone: HLS nativo
+    video.src = url;     // Safari: HLS nativo
   } else {
     estado("Este navegador no puede mostrar el video en vivo.");
     return;
   }
   video.play().catch(() => {});
-  latido();
-  latidoTimer = setInterval(latido, 10000);
 }
 
 function pararVivo() {
   clearInterval(latidoTimer);
   latidoTimer = null;
+  clearTimeout(reintento);
+  reintento = null;
   if (streamActual) {
     navigator.sendBeacon(`api/vivo/${encodeURIComponent(streamActual)}/fin`, JSON.stringify({ cliente: CLIENTE }));
   }
+  if (ws) { const s = ws; ws = null; s.close(); }
   if (hls) { hls.destroy(); hls = null; }
+  if (video.src.startsWith("blob:")) URL.revokeObjectURL(video.src);
+  video.srcObject = null;
   video.removeAttribute("src");
   video.load();
   streamActual = null;
   $("#rec").hidden = true;
 }
+
+// Sonido: el navegador solo deja arrancar el video automáticamente si está en silencio
+$("#btn-sonido").onclick = () => {
+  video.muted = !video.muted;
+  $("#btn-sonido").textContent = video.muted ? "🔇" : "🔊";
+  if (!video.muted) video.play().catch(() => {});
+};
 
 // Mientras haya video corriendo, le avisa al servidor que alguien mira: eso mantiene la grabación
 async function latido() {
