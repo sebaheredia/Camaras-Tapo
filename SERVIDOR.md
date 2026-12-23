@@ -8,6 +8,7 @@ Mismo esquema que TerraSense: el CI construye la imagen y la publica en
   docker-compose.yml   ← servidor/docker-compose.yml de este repo
   deploy.sh            ← servidor/deploy.sh de este repo
   .env                 ← TAPO_EMAIL y los datos de Telegram (no versionar)
+  respaldo_sdcard/     ← clips de la SD, acá sí como carpeta real (no un volumen Docker)
 ```
 
 ## 1. Publicar una versión (en la PC)
@@ -24,7 +25,7 @@ quedar **privado**: incluye `tapo-view`, que no declara licencia.
 ## 2. Preparar el servidor (una sola vez)
 
 ```bash
-ssh adaip 'mkdir -p /app/Camaras-Tapo'
+ssh adaip 'mkdir -p /app/Camaras-Tapo/respaldo_sdcard'
 scp servidor/docker-compose.yml servidor/deploy.sh adaip:/app/Camaras-Tapo/
 ssh adaip
 cd /app/Camaras-Tapo
@@ -123,8 +124,17 @@ docker compose exec vigia /opt/tapo-view/venv/bin/python3 scripts/sdcard.py baja
 
 Usa el contenedor `vigia` porque monta la sesión en modo lectura (`:ro`). `bajar` necesita
 `INICIO`/`FIN` (los `start_time`/`end_time` que imprime `listar`) y guarda en
-`/app/respaldo_sdcard/<cámara>/<inicio-UTC>.mkv` (volumen `sdcard-respaldo`) si no se le pasa
-`--salida`.
+`/app/respaldo_sdcard/<cámara>/<inicio-UTC>.mkv` si no se le pasa `--salida`.
+
+**Esa ruta es una carpeta real del servidor, no un volumen Docker**: queda mapeada a
+`/app/Camaras-Tapo/respaldo_sdcard/` en `adaip` (ver `servidor/docker-compose.yml`). Para
+ver o traerte los clips no hace falta `docker exec` ni `docker cp`, es un `ls`/`scp`/`rsync`
+común y corriente:
+
+```bash
+ssh adaip "ls -lhR /app/Camaras-Tapo/respaldo_sdcard"
+scp -r adaip:/app/Camaras-Tapo/respaldo_sdcard/'Tapo C510W' ~/Descargas/
+```
 
 **El respaldo automático ya corre solo**, dentro del contenedor `vigia`, para **todas las
 cámaras de la cuenta** (agregar una cámara en la app Tapo alcanza, no hace falta tocar nada

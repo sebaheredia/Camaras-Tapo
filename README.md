@@ -186,8 +186,9 @@ solo: `sdcard.py` lo saca aparte con una extracción de paquetes adaptada de `to
 usa `tapo_view.microphone()` para saber el códec real (A-law 8 kHz mono, medido en esta
 cámara). Si no hay micrófono, está mudo, o el códec no se puede determinar, el clip se
 guarda igual pero sin audio — nunca falla el respaldo por eso. Se guarda en
-`respaldo_sdcard/<alias de la cámara>/<inicio en UTC>.mkv` (en producción, dentro del
-volumen `sdcard-respaldo`); `bajar --salida ARCHIVO` permite elegir otra ruta.
+`respaldo_sdcard/<alias de la cámara>/<inicio en UTC>.mkv` — en producción, es una carpeta
+real del servidor (no un volumen Docker), para poder verla y copiarla con `ls`/`scp`
+comunes, sin pasar por `docker`; `bajar --salida ARCHIVO` permite elegir otra ruta.
 
 Ninguno de los tres subcomandos cambia nada en la cámara. En producción, ver
 [SERVIDOR.md](SERVIDOR.md#tarjeta-sd-de-la-cámara-estado-listado-y-respaldo).

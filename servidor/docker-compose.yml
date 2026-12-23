@@ -35,7 +35,11 @@ services:
     volumes:
       - tapo-session:/home/tapo/.config/tapo-cli:ro   # usa la sesión, no la modifica
       - vigia-estado:/app/estado                      # cámaras caídas, avisos pendientes, respaldo
-      - sdcard-respaldo:/app/respaldo_sdcard           # clips bajados de la SD de cada cámara
+      # Carpeta real en el servidor (no un volumen Docker): se ve y se copia con ls/scp/rsync
+      # comunes, sin pasar por docker exec/cp. Mismo UID (1000) que el usuario del servidor,
+      # así que no hacen falta permisos especiales. Crearla antes del primer deploy: ver
+      # SERVIDOR.md "Preparar el servidor".
+      - ./respaldo_sdcard:/app/respaldo_sdcard
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
@@ -44,4 +48,3 @@ volumes:
   tapo-session:
   tapo-capturas:
   vigia-estado:
-  sdcard-respaldo:
